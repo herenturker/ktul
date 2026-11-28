@@ -5,3 +5,15 @@
  * File: src/main.c
  * Description: Main entry point for the program.
  */
+
+#include "./handle/handle.h"
+
+int main(int argc, char *argv[])
+{
+    if (argc < 2)
+    {
+        handle_error("Insufficient arguments provided. Please provide at least one argument.");
+    }
+
+    return 0;
+}
