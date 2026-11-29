@@ -8,8 +8,11 @@
 
 #include "command.h"
 #include "../handle/handle.h"
+#include "../config/config.h"
+#include "../include/utils.h"
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 
 const char *command_git = "git send-email \\\n";
 const char *command_flag_annotate = "--annotate \\\n";
@@ -62,20 +65,124 @@ char *create_email_send_command(const char *email_list, const char *file, const 
     return full_command;
 }
 
-char *get_recipients_command(const char *input)
+char *get_recipients_command(const char *config_path, const char *filepath)
 {
-    if (input == NULL)
+    if (filepath == NULL)
     {
         handle_error("Invalid argument provided to get_recipients_command.");
         return NULL;
     }
+
+    FILE *file = fopen(filepath, "r");
+    if (file == NULL)
+    {
+        handle_error("Failed to open patch file for reading.");
+        return NULL;
+    }
+
+    FILE *script_file = fopen(config_path, "r");
+    if (script_file == NULL)
+    {
+        handle_error("Cannot open .ktulconfig file.");
+        return NULL;
+    }
+
+    char line[LINE_BUF_SIZE];
+    char *script_file_path = NULL;
+
+    while (fgets(line, sizeof(line), script_file))
+    {
+        trim(line);
+        if (strncmp(line, "MAINTAINER_PATH=", 16) == 0)
+        {
+            script_file_path = (char *)malloc(sizeof(line));
+            snprintf(script_file_path, MAX_PATH_LEN, "%s", line + 16);
+        }
+    }
+
+    fclose(file);
+    fclose(script_file);
+
+    if (script_file_path == NULL)
+    {
+        handle_error("MAINTAINER_PATH not found in .ktulconfig.");
+        return NULL;
+    }
+
+    size_t script_len = strlen(script_file_path);
+    size_t filepath_len = strlen(filepath);
+
+    size_t command_len = script_len + filepath_len + 2; // +2 for space and null terminator
+    char *command = malloc(command_len);
+    if (command == NULL)
+    {
+        handle_error("Failed to allocate memory for get_recipients_command.");
+        return NULL;
+    }
+
+    snprintf(command, command_len, "%s %s", script_file_path, filepath);
+    free(script_file_path);
+    trim(command);
+    return command;
 }
 
-char *check_patch_command(const char *patch_file)
+char *check_patch_command(const char *config_path, const char *filepath)
 {
-    if (patch_file == NULL)
+    if (filepath == NULL)
     {
         handle_error("Invalid argument provided to check_patch_command.");
         return NULL;
     }
+
+    FILE *file = fopen(filepath, "r");
+    if (file == NULL)
+    {
+        handle_error("Failed to open patch file for reading.");
+        return NULL;
+    }
+
+    FILE *script_file = fopen(config_path, "r");
+    if (script_file == NULL)
+    {
+        handle_error("Cannot open .ktulconfig file.");
+        return NULL;
+    }
+
+    char line[LINE_BUF_SIZE];
+    char *script_file_path = NULL;
+
+    while (fgets(line, sizeof(line), script_file))
+    {
+        trim(line);
+        if (strncmp(line, "CHECKPATCH_PATH=", 16) == 0)
+        {
+            script_file_path = (char *)malloc(sizeof(line));
+            snprintf(script_file_path, MAX_PATH_LEN, "%s", line + 16);
+        }
+    }
+
+    fclose(file);
+    fclose(script_file);
+
+    if (script_file_path == NULL)
+    {
+        handle_error("CHECKPATCH_PATH not found in .ktulconfig.");
+        return NULL;
+    }
+
+    size_t script_len = strlen(script_file_path);
+    size_t filepath_len = strlen(filepath);
+
+    size_t command_len = script_len + filepath_len + 2; // +2 for space and null terminator
+    char *command = malloc(command_len);
+    if (command == NULL)
+    {
+        handle_error("Failed to allocate memory for check_patch_command.");
+        return NULL;
+    }
+
+    snprintf(command, command_len, "%s %s", script_file_path, filepath);
+    free(script_file_path);
+    trim(command);
+    return command;
 }

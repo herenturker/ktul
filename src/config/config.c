@@ -26,10 +26,10 @@ int save_config(const char *filepath, const KtulConfig *cfg)
         return -1;
     }
 
-    fprintf(file, "patch_dir=%s\n", cfg->patch_dir);
-    fprintf(file, "checkpatch_path=%s\n", cfg->checkpatch_path);
-    fprintf(file, "maintainer_path=%s\n", cfg->maintainer_path);
-    fprintf(file, "default_text_editor=%s\n", cfg->default_text_editor);
+    fprintf(file, "PATCH_DIR=%s\n", cfg->patch_dir);
+    fprintf(file, "CHECKPATCH_PATH=%s\n", cfg->checkpatch_path);
+    fprintf(file, "MAINTAINER_PATH=%s\n", cfg->maintainer_path);
+    fprintf(file, "DEFAULT_TEXT_EDITOR=%s\n", cfg->default_text_editor);
 
     fclose(file);
     return 0;
@@ -58,19 +58,19 @@ int load_config(const char *filepath, KtulConfig *cfg)
     while (fgets(line, sizeof(line), file))
     {
         trim(line);
-        if (strncmp(line, "patch_dir=", 10) == 0)
+        if (strncmp(line, "PATCH_DIR=", 10) == 0)
         {
             snprintf(cfg->patch_dir, MAX_PATH_LEN, "%s", line + 10);
         }
-        else if (strncmp(line, "checkpatch_path=", 16) == 0)
+        else if (strncmp(line, "CHECKPATCH_PATH=", 16) == 0)
         {
             snprintf(cfg->checkpatch_path, MAX_PATH_LEN, "%s", line + 16);
         }
-        else if (strncmp(line, "maintainer_path=", 16) == 0)
+        else if (strncmp(line, "MAINTAINER_PATH=", 16) == 0)
         {
             snprintf(cfg->maintainer_path, MAX_PATH_LEN, "%s", line + 16);
         }
-        else if (strncmp(line, "default_text_editor=", 20) == 0)
+        else if (strncmp(line, "DEFAULT_TEXT_EDITOR=", 20) == 0)
         {
             snprintf(cfg->default_text_editor, MAX_PATH_LEN, "%s", line + 20);
         }
