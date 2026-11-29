@@ -2,7 +2,7 @@
 
 BUILD_DIR := build
 COMPILER := gcc
-COMPILER_FLAGS := -Wall -Wextra -O2
+COMPILER_FLAGS := -Wall -Wextra -O2 -fsanitize=address -g
 SOURCE_FILES := $(shell find src -name '*.c')
 ARGS ?=
 
