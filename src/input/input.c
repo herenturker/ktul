@@ -8,6 +8,7 @@
 
 #include "input.h"
 #include "../handle/handle.h"
+#include "../command/command.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -44,7 +45,6 @@ char ***get_emailing_list(const char *input)
 
         if (paren != NULL)
         {
-
             size_t addr_len = (size_t)(paren - line_start);
             while (addr_len > 0 && line_start[addr_len - 1] == ' ')
             {
@@ -104,7 +104,7 @@ char ***get_emailing_list(const char *input)
     return emailing_list;
 }
 
-char *create_email_list(char ***input)
+char *create_email_list(char ***input, uint32_t flags)
 {
     if (input == NULL)
     {
@@ -113,7 +113,7 @@ char *create_email_list(char ***input)
     }
 
     char **maintainers = input[0];
-    char **others = input[1];
+    char **others = (flags & FLAG_NO_CC) ? NULL : input[1];
     size_t email_list_len = 1;
 
     const char *to_prefix = "--to=\"";
@@ -140,6 +140,7 @@ char *create_email_list(char ***input)
     char *email_list = malloc(email_list_len);
     if (email_list == NULL)
     {
+        handle_error("Failed to allocate memory for email list.");
         return NULL;
     }
 
