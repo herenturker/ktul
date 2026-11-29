@@ -7,6 +7,7 @@
  */
 
 #include "input.h"
+#include "../handle/handle.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -15,11 +16,17 @@
 char ***get_emailing_list(const char *input)
 {
     if (input == NULL)
+    {
+        handle_error("Invalid argument provided to get_emailing_list.");
         return NULL;
+    }
 
     char ***emailing_list = malloc(2 * sizeof(*emailing_list));
     if (!emailing_list)
+    {
+        handle_error("Failed to allocate memory for emailing list.");
         return NULL;
+    }
 
     char **maintainers = NULL;
     char **others = NULL;
@@ -101,6 +108,7 @@ char *create_email_list(char ***input)
 {
     if (input == NULL)
     {
+        handle_error("Invalid argument provided to create_email_list.");
         return NULL;
     }
 
@@ -164,6 +172,7 @@ char *get_input(int argc, char **argv)
 {
     if (argc < 2 || argv == NULL)
     {
+        handle_error("Invalid arguments provided to get_input.");
         return NULL;
     }
 

@@ -17,4 +17,7 @@ char *create_email_send_command(
     const char *file,
     const char *flags);
 
+char *get_recipients_command(const char *input);
+char *check_patch_command(const char *patch_file);
+
 #endif // COMMAND_H

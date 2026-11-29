@@ -7,6 +7,7 @@
  */
 
 #include "command.h"
+#include "../handle/handle.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -17,6 +18,7 @@ char *create_email_send_command(const char *email_list, const char *file, const 
 {
     if (email_list == NULL || file == NULL || flags == NULL)
     {
+        handle_error("Invalid arguments provided to create_email_send_command.");
         return NULL;
     }
 
@@ -37,6 +39,7 @@ char *create_email_send_command(const char *email_list, const char *file, const 
     char *full_command = malloc(total_len);
     if (full_command == NULL)
     {
+        handle_error("Failed to allocate memory for full command.");
         return NULL;
     }
 
@@ -57,4 +60,22 @@ char *create_email_send_command(const char *email_list, const char *file, const 
     strcat(full_command, file);
 
     return full_command;
+}
+
+char *get_recipients_command(const char *input)
+{
+    if (input == NULL)
+    {
+        handle_error("Invalid argument provided to get_recipients_command.");
+        return NULL;
+    }
+}
+
+char *check_patch_command(const char *patch_file)
+{
+    if (patch_file == NULL)
+    {
+        handle_error("Invalid argument provided to check_patch_command.");
+        return NULL;
+    }
 }
