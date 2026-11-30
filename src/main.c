@@ -30,6 +30,8 @@ static void print_usage(void)
            "  -c, --confirm          Add --confirm=always to git send-email\n"
            "  -p, --checkpatch       Run checkpatch.pl with strict rules\n"
            "  -r, --get-recipients   Run get_maintainer.pl to fetch recipients\n"
+           "  -v, --version          Display the version of ktul\n"
+           "  -t, --test             Run virtual testing\n"
            "  -h, --help             Display this help message and exit\n");
 }
 
@@ -288,6 +290,8 @@ int main(int argc, char *argv[])
         {"checkpatch", no_argument, 0, 'p'},
         {"get-recipients", no_argument, 0, 'r'},
         {"help", no_argument, 0, 'h'},
+        {"version", no_argument, 0, 'v'},
+        {"test", no_argument, 0, 't'},
         {0, 0, 0, 0}};
 
     while ((opt = getopt_long(argc, argv, "adncprh", long_options, NULL)) != -1)
@@ -315,6 +319,12 @@ int main(int argc, char *argv[])
         case 'h':
             print_usage();
             return EXIT_SUCCESS;
+        case 'v':
+            flags |= FLAG_VERSION;
+            break;
+        case 't':
+            flags |= FLAG_VIRTUAL_TESTING;
+            break;
         default:
             handle_error("Invalid option. Use -h or --help for usage information.");
         }
