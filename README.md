@@ -17,7 +17,7 @@ make
 To make `ktul` available system-wide (recommended so you can run it directly inside your kernel tree):
 
 ```sh
-sudo ln -sf \$(pwd)/build/ktul /usr/local/bin/ktul
+sudo ln -sf /$(pwd)/build/ktul /usr/local/bin/ktul
 ```
 
 ## Configuration
