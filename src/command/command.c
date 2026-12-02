@@ -147,3 +147,79 @@ char *check_patch_command(const char *config_path, const char *filepath, uint32_
 
     return build_script_command(config_path, filepath, "CHECKPATCH_PATH=", "--strict --codespell --subjective");
 }
+
+int run_virtual_testing_command(const char *config_path, uint32_t flags)
+{
+    if (!(flags & FLAG_VIRTUAL_TESTING))
+        return 0;
+
+    if (config_path == NULL)
+    {
+        handle_error("Invalid config path provided for virtual testing.");
+        return -1;
+    }
+
+    // char *virtual_test_cmd = NULL;
+    char *filepath = NULL;
+    char *memory_size = NULL;
+    char *cpu_count = NULL;
+
+    while (1)
+    {
+        // Prompt user for kernel image path, memory size, and CPU count
+        filepath = handle_question("Running virtual testing for the kernel image: ");
+        if (filepath == NULL || strlen(filepath) == 0)
+        {
+            handle_error("Invalid kernel image path provided.");
+            return -1;
+        }
+
+        memory_size = handle_question("Enter memory size for the virtual machine (e.g., 512M, 1G): ");
+        if (memory_size == NULL || strlen(memory_size) == 0)
+        {
+            handle_error("Invalid memory size provided.");
+            free(filepath);
+            free(memory_size);
+            return -1;
+        }
+
+        cpu_count = handle_question("Enter number of CPUs for the virtual machine: ");
+        if (cpu_count == NULL || strlen(cpu_count) == 0)
+        {
+            handle_error("Invalid CPU count provided.");
+            free(filepath);
+            free(memory_size);
+            free(cpu_count);
+            return -1;
+        }
+
+        /*
+        if (virtual_test_cmd == NULL)
+        {
+            handle_error("Failed to build virtual testing command.");
+            return -1;
+        }
+
+        int ret = run_command_with_pid(virtual_test_cmd, NULL);
+        free(virtual_test_cmd);
+
+        if (ret != 0)
+        {
+            handle_error("Virtual testing command failed.");
+            return ret;
+        }
+        else
+        {
+            handle_success("Virtual testing completed successfully.");
+            break;
+        }
+        */
+        fprintf(stdout, "Test parameteres: \nKernel Image: %s, Memory Size: %s, CPU Count: %s\n", filepath, memory_size, cpu_count);
+        free(filepath);
+        free(memory_size);
+        free(cpu_count);
+        break;
+    }
+
+    return 0;
+}

@@ -30,5 +30,6 @@ char *create_email_send_command(
 
 char *get_recipients_command(const char *config_path, const char *filepath, uint32_t flags);
 char *check_patch_command(const char *config_path, const char *filepath, uint32_t flags);
+int run_virtual_testing_command(const char *config_path, uint32_t flags);
 
 #endif // COMMAND_H

@@ -14,5 +14,6 @@ void handle_warning(const char *message);
 void handle_info(const char *message);
 void handle_debug(const char *message);
 void handle_success(const char *message);
+char *handle_question(const char *message);
 
 #endif // HANDLE_H

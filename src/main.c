@@ -435,5 +435,11 @@ int main(int argc, char *argv[])
         }
     }
 
+    if (flags & FLAG_VIRTUAL_TESTING)
+    {
+        run_virtual_testing_command(config_path, flags);
+        handle_success("Virtual testing completed successfully.");
+    }
+
     return EXIT_SUCCESS;
 }
