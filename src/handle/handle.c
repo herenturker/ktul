@@ -33,7 +33,7 @@ void handle_info(const char *message)
     const char *blue = color_pick(STDERR_FILENO, ANSI_BOLD_BLUE);
     const char *reset = color_pick(STDERR_FILENO, ANSI_RESET);
 
-    fprintf(stderr, "%ktul INFO:%s %s\n", blue, reset, message);
+    fprintf(stderr, "%sktul INFO:%s %s\n", blue, reset, message);
 }
 
 void handle_debug(const char *message)
@@ -41,7 +41,7 @@ void handle_debug(const char *message)
     const char *magenta = color_pick(STDERR_FILENO, ANSI_BOLD_MAGENTA);
     const char *reset = color_pick(STDERR_FILENO, ANSI_RESET);
 
-    fprintf(stderr, "%ktul DEBUG:%s %s\n", magenta, reset, message);
+    fprintf(stderr, "%sktul DEBUG:%s %s\n", magenta, reset, message);
 }
 
 void handle_success(const char *message)
@@ -49,5 +49,5 @@ void handle_success(const char *message)
     const char *green = color_pick(STDOUT_FILENO, ANSI_BOLD_GREEN);
     const char *reset = color_pick(STDOUT_FILENO, ANSI_RESET);
 
-    fprintf(stdout, "%ktul SUCCESS:%s %s\n", green, reset, message);
+    fprintf(stdout, "%sktul SUCCESS:%s %s\n", green, reset, message);
 }

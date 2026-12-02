@@ -10,6 +10,7 @@
 #include "./input/input.h"
 #include "./command/command.h"
 #include "./config/config.h"
+#include "./include/ktul.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -294,7 +295,7 @@ int main(int argc, char *argv[])
         {"test", no_argument, 0, 't'},
         {0, 0, 0, 0}};
 
-    while ((opt = getopt_long(argc, argv, "adncprh", long_options, NULL)) != -1)
+    while ((opt = getopt_long(argc, argv, "adncprhvt", long_options, NULL)) != -1)
     {
         switch (opt)
         {
@@ -321,7 +322,8 @@ int main(int argc, char *argv[])
             return EXIT_SUCCESS;
         case 'v':
             flags |= FLAG_VERSION;
-            break;
+            print_version();
+            return EXIT_SUCCESS;
         case 't':
             flags |= FLAG_VIRTUAL_TESTING;
             break;
