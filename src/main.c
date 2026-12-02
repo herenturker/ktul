@@ -318,6 +318,7 @@ int main(int argc, char *argv[])
             flags |= FLAG_GET_RECIPIENTS;
             break;
         case 'h':
+            flags |= FLAG_HELP;
             print_usage();
             return EXIT_SUCCESS;
         case 'v':
