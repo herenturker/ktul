@@ -30,6 +30,7 @@ int save_config(const char *filepath, const KtulConfig *cfg)
     fprintf(file, "CHECKPATCH_PATH=%s\n", cfg->checkpatch_path);
     fprintf(file, "MAINTAINER_PATH=%s\n", cfg->maintainer_path);
     fprintf(file, "DEFAULT_TEXT_EDITOR=%s\n", cfg->default_text_editor);
+    fprintf(file, "DEFAULT_VIRTUAL_TESTER=%s\n", cfg->default_virtual_tester);
 
     fclose(file);
     return 0;
@@ -47,6 +48,7 @@ int load_config(const char *filepath, KtulConfig *cfg)
     snprintf(cfg->checkpatch_path, MAX_PATH_LEN, "./scripts/checkpatch.pl");
     snprintf(cfg->maintainer_path, MAX_PATH_LEN, "./scripts/get_maintainer.pl");
     snprintf(cfg->default_text_editor, MAX_PATH_LEN, "nano");
+    snprintf(cfg->default_virtual_tester, MAX_PATH_LEN, "qemu-system-x86_64");
 
     FILE *file = fopen(filepath, "r");
     if (file == NULL)
@@ -73,6 +75,10 @@ int load_config(const char *filepath, KtulConfig *cfg)
         else if (strncmp(line, "DEFAULT_TEXT_EDITOR=", 20) == 0)
         {
             snprintf(cfg->default_text_editor, MAX_PATH_LEN, "%s", line + 20);
+        }
+        else if (strncmp(line, "DEFAULT_VIRTUAL_TESTER=", 23) == 0)
+        {
+            snprintf(cfg->default_virtual_tester, MAX_PATH_LEN, "%s", line + 23);
         }
     }
 

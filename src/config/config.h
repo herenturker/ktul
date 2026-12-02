@@ -18,6 +18,7 @@ typedef struct
     char checkpatch_path[MAX_PATH_LEN];
     char maintainer_path[MAX_PATH_LEN];
     char default_text_editor[MAX_PATH_LEN];
+    char default_virtual_tester[MAX_PATH_LEN];
 } KtulConfig;
 
 int save_config(const char *filepath, const KtulConfig *cfg);

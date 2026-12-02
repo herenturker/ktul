@@ -17,6 +17,20 @@
 
 const char *command_git = "git send-email \\\n";
 
+const char *default_virtual_configuration =
+    "qemu-system-x86_64 "
+    "-machine q35,accel=kvm "
+    "-cpu host "
+    "-smp 4 "
+    "-m 4G "
+    "-kernel arch/x86/boot/bzImage "
+    "-initrd initramfs.cpio.gz "
+    "-append \"console=ttyS0 nokaslr panic=-1 oops=panic\" "
+    "-nographic "
+    "-no-reboot "
+    "-snapshot "
+    "-device virtio-rng-pci";
+
 struct cmd_flag
 {
     uint32_t bit;
@@ -147,7 +161,6 @@ char *check_patch_command(const char *config_path, const char *filepath, uint32_
 
     return build_script_command(config_path, filepath, "CHECKPATCH_PATH=", "--strict --codespell --subjective");
 }
-
 int run_virtual_testing_command(const char *config_path, uint32_t flags)
 {
     if (!(flags & FLAG_VIRTUAL_TESTING))
@@ -159,67 +172,165 @@ int run_virtual_testing_command(const char *config_path, uint32_t flags)
         return -1;
     }
 
-    // char *virtual_test_cmd = NULL;
+    int status = -1;
+    char *virtual_config_status = NULL;
+    char *proceed = NULL;
+    char *script_file_path = NULL;
+    char *custom_virtual_configuration = NULL;
     char *filepath = NULL;
     char *memory_size = NULL;
     char *cpu_count = NULL;
+    char *ans = NULL;
 
-    while (1)
+    virtual_config_status = handle_question("Do you want to run virtual testing with DEFAULT CONFIG? (y/n): ");
+    if (virtual_config_status == NULL)
     {
-        // Prompt user for kernel image path, memory size, and CPU count
-        filepath = handle_question("Running virtual testing for the kernel image: ");
-        if (filepath == NULL || strlen(filepath) == 0)
-        {
-            handle_error("Invalid kernel image path provided.");
-            return -1;
-        }
-
-        memory_size = handle_question("Enter memory size for the virtual machine (e.g., 512M, 1G): ");
-        if (memory_size == NULL || strlen(memory_size) == 0)
-        {
-            handle_error("Invalid memory size provided.");
-            free(filepath);
-            free(memory_size);
-            return -1;
-        }
-
-        cpu_count = handle_question("Enter number of CPUs for the virtual machine: ");
-        if (cpu_count == NULL || strlen(cpu_count) == 0)
-        {
-            handle_error("Invalid CPU count provided.");
-            free(filepath);
-            free(memory_size);
-            free(cpu_count);
-            return -1;
-        }
-
-        /*
-        if (virtual_test_cmd == NULL)
-        {
-            handle_error("Failed to build virtual testing command.");
-            return -1;
-        }
-
-        int ret = run_command_with_pid(virtual_test_cmd, NULL);
-        free(virtual_test_cmd);
-
-        if (ret != 0)
-        {
-            handle_error("Virtual testing command failed.");
-            return ret;
-        }
-        else
-        {
-            handle_success("Virtual testing completed successfully.");
-            break;
-        }
-        */
-        fprintf(stdout, "Test parameteres: \nKernel Image: %s, Memory Size: %s, CPU Count: %s\n", filepath, memory_size, cpu_count);
-        free(filepath);
-        free(memory_size);
-        free(cpu_count);
-        break;
+        handle_error("Failed to get user input for virtual testing.");
+        goto cleanup;
     }
 
-    return 0;
+    if (strcmp(virtual_config_status, "y\n") == 0 || strcmp(virtual_config_status, "Y\n") == 0)
+    {
+        handle_info("Virtual testing with DEFAULT CONFIG.");
+        handle_info("Default virtual testing configuration:");
+        fprintf(stdout, "%s\n", default_virtual_configuration);
+
+        proceed = handle_question("Do you want to proceed with this configuration? (Press Enter to continue or Ctrl+C to cancel): ");
+        if (proceed == NULL)
+        {
+            handle_error("Failed to get user input for proceeding with default virtual configuration.");
+            goto cleanup;
+        }
+
+        if (run_command_with_pid(default_virtual_configuration, NULL) != 0)
+        {
+            handle_error("Virtual testing command failed.");
+            goto cleanup;
+        }
+
+        handle_success("Virtual testing completed successfully!");
+        status = 0;
+        goto cleanup;
+    }
+    else if (strcmp(virtual_config_status, "n\n") == 0 || strcmp(virtual_config_status, "N\n") == 0)
+    {
+        handle_info("Virtual testing with CUSTOM CONFIG.");
+    }
+    else
+    {
+        handle_error("Invalid input for virtual testing configuration choice.");
+        goto cleanup;
+    }
+
+    FILE *script_file = fopen(config_path, "r");
+    if (script_file == NULL)
+    {
+        handle_error("Cannot open .ktulconfig file.");
+        goto cleanup;
+    }
+
+    char line[LINE_BUF_SIZE];
+    while (fgets(line, sizeof(line), script_file))
+    {
+        trim(line);
+        if (strncmp(line, "DEFAULT_VIRTUAL_TESTER=", 23) == 0)
+        {
+            free(script_file_path);
+            script_file_path = strdup(line + 23);
+            if (script_file_path)
+                trim(script_file_path);
+            break;
+        }
+    }
+    fclose(script_file);
+
+    if (script_file_path == NULL)
+    {
+        handle_error("DEFAULT_VIRTUAL_TESTER not found in .ktulconfig.");
+        goto cleanup;
+    }
+
+    filepath = handle_question("Running virtual testing for the kernel image: ");
+    if (filepath == NULL)
+    {
+        handle_error("Invalid kernel image path provided.");
+        goto cleanup;
+    }
+    trim(filepath);
+    if (strlen(filepath) == 0)
+    {
+        handle_error("Invalid kernel image path provided.");
+        goto cleanup;
+    }
+
+    memory_size = handle_question("Enter memory size for the virtual machine (e.g., 512M, 1G): ");
+    if (memory_size == NULL)
+    {
+        handle_error("Invalid memory size provided.");
+        goto cleanup;
+    }
+    trim(memory_size);
+    size_t mem_len = strlen(memory_size);
+    if (mem_len < 2 || (memory_size[mem_len - 1] != 'M' && memory_size[mem_len - 1] != 'G'))
+    {
+        handle_error("Memory size must end with 'M' or 'G' (e.g., 512M, 1G).");
+        goto cleanup;
+    }
+
+    cpu_count = handle_question("Enter number of CPUs for the virtual machine: ");
+    if (cpu_count == NULL)
+    {
+        handle_error("Invalid CPU count provided.");
+        goto cleanup;
+    }
+    trim(cpu_count);
+    if (atoi(cpu_count) <= 0)
+    {
+        handle_error("CPU count must be a positive integer.");
+        goto cleanup;
+    }
+
+    size_t cmd_len = strlen(script_file_path) + strlen(filepath) + strlen(memory_size) + strlen(cpu_count) + 64;
+    custom_virtual_configuration = malloc(cmd_len);
+    if (custom_virtual_configuration == NULL)
+    {
+        handle_error("Failed to allocate memory for custom virtual configuration.");
+        goto cleanup;
+    }
+
+    snprintf(custom_virtual_configuration, cmd_len,
+             "%s -kernel %s -m %s -smp %s",
+             script_file_path, filepath, memory_size, cpu_count);
+
+    handle_info("Custom virtual testing configuration:");
+    fprintf(stdout, "%s\n", custom_virtual_configuration);
+
+    ans = handle_question("Do you want to proceed with this custom configuration? (Press Enter to continue or Ctrl+C to cancel): ");
+    if (ans == NULL)
+    {
+        handle_error("Failed to get user input for proceeding with custom virtual configuration.");
+        goto cleanup;
+    }
+
+    int ret = run_command_with_pid(custom_virtual_configuration, NULL);
+    if (ret != 0)
+    {
+        handle_error("Virtual testing command failed.");
+        status = ret;
+        goto cleanup;
+    }
+
+    handle_success("Virtual testing completed successfully!");
+    status = 0;
+
+cleanup:
+    free(virtual_config_status);
+    free(proceed);
+    free(script_file_path);
+    free(custom_virtual_configuration);
+    free(filepath);
+    free(memory_size);
+    free(cpu_count);
+    free(ans);
+    return status;
 }
