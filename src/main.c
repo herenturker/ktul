@@ -162,10 +162,11 @@ int main(int argc, char *argv[])
                     free(recipients_output);
                     free(merged_recipients);
                     handle_error("Failed to fetch recipients.");
+                    recipients_output = NULL;
+                    continue;
                 }
 
                 append_unique_lines(&merged_recipients, &merged_len, &merged_cap, recipients_output);
-                free(recipients_output);
             }
         }
 

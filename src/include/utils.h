@@ -15,6 +15,7 @@
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <stdio.h>
 
 static inline void trim(char *str)
 {
@@ -182,6 +183,13 @@ static int run_command_with_pid(const char *cmd, char **output_out)
             }
             close(pipefd[1]);
         }
+
+        if (args[0] == NULL)
+        {
+            fprintf(stderr, "ktul: internal error: empty command\n");
+            _exit(127);
+        }
+
         execvp(args[0], args);
         _exit(EXIT_FAILURE);
     }
@@ -245,6 +253,12 @@ static int run_command_with_pid(const char *cmd, char **output_out)
 static void append_unique_lines(char **dest, size_t *dest_len, size_t *dest_cap, const char *src)
 {
     const char *line_start = src;
+
+    if (line_start == NULL)
+    {
+        return;
+    }
+
     while (*line_start != '\0')
     {
         const char *line_end = strchr(line_start, '\n');
