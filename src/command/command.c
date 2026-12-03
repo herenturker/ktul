@@ -18,17 +18,27 @@
 const char *command_git = "git send-email \\\n";
 
 const char *default_virtual_configuration =
-    "qemu-system-x86_64 "
-    "-machine q35,accel=kvm "
-    "-cpu host "
-    "-smp 4 "
-    "-m 4G "
-    "-kernel arch/x86/boot/bzImage "
-    "-initrd initramfs.cpio.gz "
-    "-append \"console=ttyS0 nokaslr panic=-1 oops=panic\" "
-    "-nographic "
-    "-no-reboot "
-    "-snapshot "
+    "qemu-system-x86_64 \n"
+    "-machine q35,accel=kvm \n"
+    "-cpu host \n"
+    "-smp 4 \n"
+    "-m 4G \n"
+    "-kernel arch/x86/boot/bzImage \n"
+    "-initrd initramfs.cpio.gz \n"
+    "-append \"console=ttyS0 nokaslr panic=-1 oops=panic\" \n"
+    "-nographic \n"
+    "-no-reboot \n"
+    "-snapshot \n"
+    "-device virtio-rng-pci";
+
+const char *virtual_testing_flags =
+    "-machine q35,accel=kvm \n"
+    "-cpu host \n"
+    "-initrd initramfs.cpio.gz \n"
+    "-append \"console=ttyS0 nokaslr panic=-1 oops=panic\" \n"
+    "-nographic \n"
+    "-no-reboot \n"
+    "-snapshot \n"
     "-device virtio-rng-pci";
 
 struct cmd_flag
@@ -290,7 +300,8 @@ int run_virtual_testing_command(const char *config_path, uint32_t flags)
         goto cleanup;
     }
 
-    size_t cmd_len = strlen(script_file_path) + strlen(filepath) + strlen(memory_size) + strlen(cpu_count) + 64;
+    size_t cmd_len = strlen(script_file_path) + strlen(filepath) + strlen(memory_size) + strlen(cpu_count) + strlen(virtual_testing_flags) + 64;
+
     custom_virtual_configuration = malloc(cmd_len);
     if (custom_virtual_configuration == NULL)
     {
@@ -299,8 +310,12 @@ int run_virtual_testing_command(const char *config_path, uint32_t flags)
     }
 
     snprintf(custom_virtual_configuration, cmd_len,
-             "%s -kernel %s -m %s -smp %s",
-             script_file_path, filepath, memory_size, cpu_count);
+             "%s -kernel %s -m %s -smp %s %s",
+             script_file_path,
+             filepath,
+             memory_size,
+             cpu_count,
+             virtual_testing_flags);
 
     handle_info("Custom virtual testing configuration:");
     fprintf(stdout, "%s\n", custom_virtual_configuration);
