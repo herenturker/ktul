@@ -12,7 +12,7 @@
 #include <stdio.h>
 
 #define KTUL_NAME "ktul"
-#define KTUL_DESCRIPTION "A lightweight CLI tool to automate patch validation, recipient discovery and command generation for Linux kernel development."
+#define KTUL_DESCRIPTION "A lightweight CLI tool to automate patch validation,\nrecipient discovery and command generation\nfor Linux kernel development."
 #define KTUL_VERSION_MAJOR 0
 #define KTUL_VERSION_MINOR 2
 #define KTUL_VERSION_PATCH 1
