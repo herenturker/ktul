@@ -49,6 +49,8 @@ ktul [OPTIONS] <patch-file>...
 | `-c` | `--confirm` | Add `--confirm=always` to `git send-email` |
 | `-p` | `--checkpatch` | Run `checkpatch.pl` with strict rules |
 | `-r` | `--get-recipients` | Run `get_maintainer.pl` and generate `git send-email` command |
+| `-v` | `--version` | Display the version of ktul |
+| `-t` | `--test` | Run virtual testing |
 | `-h` | `--help` | Display help message and exit |
 
 *(Note: Running `ktul <patch-file>` without flags defaults to `-p -r`.)*
