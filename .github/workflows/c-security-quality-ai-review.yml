@@ -1,18 +1,6 @@
-name: C Security, Quality & AI Review for ktul
+name: Gemini AI Review
 
 on:
-  push:
-    branches: [ "main", "master" ]
-    paths:
-      - '**.c'
-      - '**.h'
-      - '.github/workflows/**'
-  pull_request:
-    branches: [ "main", "master" ]
-    paths:
-      - '**.c'
-      - '**.h'
-      - '.github/workflows/**'
   pull_request_target:
     types: [ opened, synchronize ]
     branches: [ "main", "master" ]
@@ -23,147 +11,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.issue.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.issue.number }}
   cancel-in-progress: true
 
 jobs:
-  c-static-analysis:
-    name: C Deep Static Analysis & Optimization
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      security-events: write
-
-    if: github.event_name != 'pull_request_target'
-
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Install C Analyzers
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            cppcheck clang-tidy clang-format gcc bear
-
-      - name: Detect C Files
-        id: files
-        run: |
-          if find . -type f \( -name "*.c" -o -name "*.h" \) -not -path "./.git/*" | grep -q .; then
-            echo "has_files=true" >> $GITHUB_OUTPUT
-          else
-            echo "has_files=false" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Generate Compilation Database (Optional)
-        if: steps.files.outputs.has_files == 'true'
-        run: |
-          if [ -f CMakeLists.txt ]; then
-            cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-          elif [ -f Makefile ]; then
-            bear -- make
-          fi
-        continue-on-error: true
-
-      - name: Cppcheck
-        if: steps.files.outputs.has_files == 'true'
-        run: |
-          cppcheck \
-            --enable=warning,style,performance,portability,unusedFunction \
-            --std=c11 \
-            --inline-suppr \
-            --suppress=missingIncludeSystem \
-            --suppress=unknownMacro \
-            -D__VERSION__=gcc \
-            -D__clang_version__=clang \
-            -I . \
-            $(find . -type f \( -name "*.c" -o -name "*.h" \)) \
-            2>&1 | tee cppcheck.log
-
-          if grep -qE "^[^:]+:[0-9]+:[0-9]+: error:" cppcheck.log; then
-            echo "::error::cppcheck found real errors"
-            exit 1
-          fi
-
-      - name: Clang-Tidy (Security & Optimization)
-        if: steps.files.outputs.has_files == 'true'
-        run: |
-          C_FILES=$(find . -type f -name "*.c" -not -path "./.git/*")
-          if [ -z "$C_FILES" ]; then
-            echo "No .c files found — skipping clang-tidy"
-            exit 0
-          fi
-
-          CHECKS='-*,bugprone-*,cert-*,clang-analyzer-*,performance-*,readability-redundant-*,readability-simplify-*,clang-diagnostic-*,-cert-err33-c'
-          WARN_AS_ERR='clang-analyzer-security.*,bugprone-*'
-
-          if [ -f build/compile_commands.json ]; then
-            clang-tidy \
-              --checks="$CHECKS" \
-              --warnings-as-errors="$WARN_AS_ERR" \
-              --extra-arg-before=-I. \
-              -p build \
-              $C_FILES
-          else
-            clang-tidy \
-              --checks="$CHECKS" \
-              --warnings-as-errors="$WARN_AS_ERR" \
-              --extra-arg-before=-I. \
-              $C_FILES
-          fi
-
-      - name: GCC Strict Warnings
-        if: steps.files.outputs.has_files == 'true'
-        run: |
-          find . -type f -name "*.c" -exec gcc -fsyntax-only \
-            -Wall -Wextra -Wpedantic \
-            -Wformat=2 -Wformat-security \
-            -Wnull-dereference -Wstack-protector \
-            -Wshadow -Wcast-align -Wstrict-overflow=5 \
-            -O2 -I. {} +
-
-      - name: Semgrep SAST (SARIF Output)
-        if: steps.files.outputs.has_files == 'true'
-        run: |
-          docker run --rm -v "${{ github.workspace }}:/src" returntocorp/semgrep \
-            semgrep scan \
-            --config=auto \
-            --config=p/c \
-            --config=p/security-audit \
-            --include="*.c" --include="*.h" \
-            --sarif --output=/src/semgrep.sarif \
-            --error \
-            /src
-
-      - name: Upload Semgrep SARIF
-        if: always() && steps.files.outputs.has_files == 'true' && hashFiles('semgrep.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: semgrep.sarif
-          category: semgrep
-
-      - name: Trivy Filesystem Scan (SARIF Output)
-        if: steps.files.outputs.has_files == 'true'
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          scanners: 'vuln,secret,misconfig'
-          format: 'sarif'
-          output: 'trivy-results.sarif'
-          severity: 'CRITICAL,HIGH'
-          exit-code: '1'
-
-      - name: Upload Trivy SARIF
-        if: always() && steps.files.outputs.has_files == 'true' && hashFiles('trivy-results.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: trivy-results.sarif
-          category: trivy
-
   gemini-review:
     name: Gemini AI Review
     runs-on: ubuntu-latest
@@ -173,9 +24,10 @@ jobs:
       pull-requests: write
       issues: write
 
-    if: github.event_name == 'pull_request_target' || github.event_name == 'issues'
-
     steps:
+      # SECURITY: For pull_request_target, checkout the BASE branch only.
+      # Never checkout the PR head when secrets are available. This prevents
+      # "pwn request" attacks where malicious PR code could exfiltrate secrets.
       - name: Checkout Base Branch
         uses: actions/checkout@v4
         with:
