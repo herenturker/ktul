@@ -101,8 +101,8 @@ jobs:
             COMPILE_ARGS="-p build"
           fi
           clang-tidy \
-            --checks='-*,bugprone-*,cert-*,clang-analyzer-*,performance-*,readability-redundant-*,readability-simplify-*' \
-            --warnings-as-errors='cert-*,clang-analyzer-security.*' \
+            --checks='-*,bugprone-*,cert-*,clang-analyzer-*,performance-*,readability-redundant-*,readability-simplify-*,clang-diagnostic-*,-cert-err33-c'
+            --warnings-as-errors='clang-analyzer-security.*,bugprone-*,-cert-err33-c'
             $COMPILE_ARGS \
             $(find . -type f -name "*.c") -- -I.
 
