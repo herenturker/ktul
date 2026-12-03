@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-void handle_error(const char *message)
+_Noreturn void handle_error(const char *message)
 {
     const char *red = color_pick(STDERR_FILENO, ANSI_BOLD_RED);
     const char *reset = color_pick(STDERR_FILENO, ANSI_RESET);

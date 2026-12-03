@@ -9,7 +9,7 @@
 #ifndef HANDLE_H
 #define HANDLE_H
 
-void handle_error(const char *message);
+_Noreturn void handle_error(const char *message);
 void handle_warning(const char *message);
 void handle_info(const char *message);
 void handle_debug(const char *message);

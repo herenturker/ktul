@@ -75,11 +75,9 @@ int main(int argc, char *argv[])
             flags |= FLAG_GET_RECIPIENTS;
             break;
         case 'h':
-            flags |= FLAG_HELP;
             print_usage();
             return EXIT_SUCCESS;
         case 'v':
-            flags |= FLAG_VERSION;
             print_version();
             return EXIT_SUCCESS;
         case 't':
@@ -104,11 +102,18 @@ int main(int argc, char *argv[])
     const char *home = getenv("HOME");
     if (home)
     {
-        snprintf(config_path, sizeof(config_path), "%s/.ktulconfig", home);
+        static const char config_suffix[] = "/.ktulconfig";
+        size_t home_len = strlen(home);
+        if (home_len > sizeof(config_path) - sizeof(config_suffix))
+        {
+            handle_error("HOME path is too long for the config path.");
+        }
+        memcpy(config_path, home, home_len);
+        memcpy(config_path + home_len, config_suffix, sizeof(config_suffix));
     }
     else
     {
-        strcpy(config_path, ".ktulconfig");
+        memcpy(config_path, ".ktulconfig", sizeof(".ktulconfig"));
     }
 
     if (load_config(config_path, &config) != 0)
@@ -162,11 +167,10 @@ int main(int argc, char *argv[])
                     free(recipients_output);
                     free(merged_recipients);
                     handle_error("Failed to fetch recipients.");
-                    recipients_output = NULL;
-                    continue;
                 }
 
                 append_unique_lines(&merged_recipients, &merged_len, &merged_cap, recipients_output);
+                free(recipients_output);
             }
         }
 

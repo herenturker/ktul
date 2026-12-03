@@ -114,18 +114,20 @@ char *create_email_list(char ***input, uint32_t flags)
 
     char **maintainers = input[0];
     char **others = (flags & FLAG_NO_CC) ? NULL : input[1];
-    size_t email_list_len = 1;
 
     const char *to_prefix = "--to=\"";
     const char *cc_prefix = "--cc=\"";
     const char *suffix = "\" \\\n";
-    size_t extra_len = strlen(to_prefix) + strlen(suffix);
+    size_t to_prefix_len = strlen(to_prefix);
+    size_t cc_prefix_len = strlen(cc_prefix);
+    size_t suffix_len = strlen(suffix);
+    size_t email_list_len = 1;
 
     if (maintainers)
     {
         for (size_t i = 0; maintainers[i] != NULL; ++i)
         {
-            email_list_len += extra_len + strlen(maintainers[i]);
+            email_list_len += to_prefix_len + suffix_len + strlen(maintainers[i]);
         }
     }
 
@@ -133,7 +135,7 @@ char *create_email_list(char ***input, uint32_t flags)
     {
         for (size_t i = 0; others[i] != NULL; ++i)
         {
-            email_list_len += extra_len + strlen(others[i]);
+            email_list_len += cc_prefix_len + suffix_len + strlen(others[i]);
         }
     }
 
@@ -144,15 +146,19 @@ char *create_email_list(char ***input, uint32_t flags)
         return NULL;
     }
 
-    email_list[0] = '\0';
+    char *cursor = email_list;
 
     if (maintainers)
     {
         for (size_t i = 0; maintainers[i] != NULL; ++i)
         {
-            strcat(email_list, to_prefix);
-            strcat(email_list, maintainers[i]);
-            strcat(email_list, suffix);
+            size_t address_len = strlen(maintainers[i]);
+            memcpy(cursor, to_prefix, to_prefix_len);
+            cursor += to_prefix_len;
+            memcpy(cursor, maintainers[i], address_len);
+            cursor += address_len;
+            memcpy(cursor, suffix, suffix_len);
+            cursor += suffix_len;
         }
     }
 
@@ -160,11 +166,17 @@ char *create_email_list(char ***input, uint32_t flags)
     {
         for (size_t i = 0; others[i] != NULL; ++i)
         {
-            strcat(email_list, cc_prefix);
-            strcat(email_list, others[i]);
-            strcat(email_list, suffix);
+            size_t address_len = strlen(others[i]);
+            memcpy(cursor, cc_prefix, cc_prefix_len);
+            cursor += cc_prefix_len;
+            memcpy(cursor, others[i], address_len);
+            cursor += address_len;
+            memcpy(cursor, suffix, suffix_len);
+            cursor += suffix_len;
         }
     }
+
+    *cursor = '\0';
 
     return email_list;
 }
@@ -177,10 +189,10 @@ char *get_input(int argc, char **argv)
         return NULL;
     }
 
-    size_t total_len = 0;
+    size_t total_len = 1;
     for (int i = 1; i < argc; i++)
     {
-        total_len += strlen(argv[i]) + 1;
+        total_len += strlen(argv[i]) + (i < argc - 1 ? 1 : 0);
     }
 
     char *result = malloc(total_len);
@@ -189,15 +201,18 @@ char *get_input(int argc, char **argv)
         return NULL;
     }
 
-    result[0] = '\0';
+    char *cursor = result;
     for (int i = 1; i < argc; i++)
     {
-        strcat(result, argv[i]);
+        size_t argument_len = strlen(argv[i]);
+        memcpy(cursor, argv[i], argument_len);
+        cursor += argument_len;
         if (i < argc - 1)
         {
-            strcat(result, " ");
+            *cursor++ = ' ';
         }
     }
+    *cursor = '\0';
 
     return result;
 }
@@ -217,9 +232,9 @@ void free_emailing_list(char ***emailing_list)
             {
                 free(emailing_list[i][j]);
             }
-            free(emailing_list[i]);
+            free((void *)emailing_list[i]);
         }
     }
 
-    free(emailing_list);
+    free((void *)emailing_list);
 }

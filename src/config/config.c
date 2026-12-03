@@ -10,6 +10,20 @@
 #include "../handle/handle.h"
 #include "../include/utils.h"
 #include <stdio.h>
+#include <string.h>
+
+static void copy_config_value(char destination[MAX_PATH_LEN], const char *source)
+{
+    size_t length = strlen(source);
+    if (length >= MAX_PATH_LEN)
+    {
+        handle_warning("Config value exceeds maximum path length; truncating.");
+        length = MAX_PATH_LEN - 1;
+    }
+
+    memcpy(destination, source, length);
+    destination[length] = '\0';
+}
 
 int save_config(const char *filepath, const KtulConfig *cfg)
 {
@@ -44,11 +58,11 @@ int load_config(const char *filepath, KtulConfig *cfg)
         return -1;
     }
 
-    snprintf(cfg->patch_dir, MAX_PATH_LEN, "./patches");
-    snprintf(cfg->checkpatch_path, MAX_PATH_LEN, "./scripts/checkpatch.pl");
-    snprintf(cfg->maintainer_path, MAX_PATH_LEN, "./scripts/get_maintainer.pl");
-    snprintf(cfg->default_text_editor, MAX_PATH_LEN, "nano");
-    snprintf(cfg->default_virtual_tester, MAX_PATH_LEN, "qemu-system-x86_64");
+    copy_config_value(cfg->patch_dir, "./patches");
+    copy_config_value(cfg->checkpatch_path, "./scripts/checkpatch.pl");
+    copy_config_value(cfg->maintainer_path, "./scripts/get_maintainer.pl");
+    copy_config_value(cfg->default_text_editor, "nano");
+    copy_config_value(cfg->default_virtual_tester, "qemu-system-x86_64");
 
     FILE *file = fopen(filepath, "r");
     if (file == NULL)
@@ -62,23 +76,23 @@ int load_config(const char *filepath, KtulConfig *cfg)
         trim(line);
         if (strncmp(line, "PATCH_DIR=", 10) == 0)
         {
-            snprintf(cfg->patch_dir, MAX_PATH_LEN, "%s", line + 10);
+            copy_config_value(cfg->patch_dir, line + 10);
         }
         else if (strncmp(line, "CHECKPATCH_PATH=", 16) == 0)
         {
-            snprintf(cfg->checkpatch_path, MAX_PATH_LEN, "%s", line + 16);
+            copy_config_value(cfg->checkpatch_path, line + 16);
         }
         else if (strncmp(line, "MAINTAINER_PATH=", 16) == 0)
         {
-            snprintf(cfg->maintainer_path, MAX_PATH_LEN, "%s", line + 16);
+            copy_config_value(cfg->maintainer_path, line + 16);
         }
         else if (strncmp(line, "DEFAULT_TEXT_EDITOR=", 20) == 0)
         {
-            snprintf(cfg->default_text_editor, MAX_PATH_LEN, "%s", line + 20);
+            copy_config_value(cfg->default_text_editor, line + 20);
         }
         else if (strncmp(line, "DEFAULT_VIRTUAL_TESTER=", 23) == 0)
         {
-            snprintf(cfg->default_virtual_tester, MAX_PATH_LEN, "%s", line + 23);
+            copy_config_value(cfg->default_virtual_tester, line + 23);
         }
     }
 

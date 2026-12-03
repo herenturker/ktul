@@ -31,7 +31,7 @@ static inline void trim(char *str)
     end[1] = '\0';
 }
 
-static char **split_command(const char *cmd, char **cmd_copy_out)
+static inline char **split_command(const char *cmd, char **cmd_copy_out)
 {
     if (!cmd || !cmd_copy_out)
     {
@@ -54,7 +54,6 @@ static char **split_command(const char *cmd, char **cmd_copy_out)
     }
 
     char *p = copy;
-    char quote = 0;
 
     while (*p)
     {
@@ -83,7 +82,7 @@ static char **split_command(const char *cmd, char **cmd_copy_out)
 
         char *dst = p;
         args[count++] = dst;
-        quote = 0;
+        char quote = 0;
 
         while (*p)
         {
@@ -127,12 +126,19 @@ static char **split_command(const char *cmd, char **cmd_copy_out)
         *dst = '\0';
     }
 
+    if (count == 0)
+    {
+        free(args);
+        free(copy);
+        return NULL;
+    }
+
     args[count] = NULL;
     *cmd_copy_out = copy;
     return args;
 }
 
-static int run_command_with_pid(const char *cmd, char **output_out)
+static inline int run_command_with_pid(const char *cmd, char **output_out)
 {
     int pipefd[2];
     if (output_out != NULL)
@@ -182,12 +188,6 @@ static int run_command_with_pid(const char *cmd, char **output_out)
                 _exit(EXIT_FAILURE);
             }
             close(pipefd[1]);
-        }
-
-        if (args[0] == NULL)
-        {
-            fprintf(stderr, "ktul: internal error: empty command\n");
-            _exit(127);
         }
 
         execvp(args[0], args);
@@ -250,14 +250,14 @@ static int run_command_with_pid(const char *cmd, char **output_out)
     return -1;
 }
 
-static void append_unique_lines(char **dest, size_t *dest_len, size_t *dest_cap, const char *src)
+static inline void append_unique_lines(char **dest, size_t *dest_len, size_t *dest_cap, const char *src)
 {
-    const char *line_start = src;
-
-    if (line_start == NULL)
+    if (src == NULL)
     {
         return;
     }
+
+    const char *line_start = src;
 
     while (*line_start != '\0')
     {
@@ -321,7 +321,7 @@ static void append_unique_lines(char **dest, size_t *dest_len, size_t *dest_cap,
     }
 }
 
-static char *join_patch_files(char **files, int count)
+static inline char *join_patch_files(char **files, int count)
 {
     size_t total_len = 1;
     for (int i = 0; i < count; i++)
@@ -335,15 +335,18 @@ static char *join_patch_files(char **files, int count)
         return NULL;
     }
 
-    joined[0] = '\0';
+    char *cursor = joined;
     for (int i = 0; i < count; i++)
     {
-        strcat(joined, files[i]);
+        size_t file_len = strlen(files[i]);
+        memcpy(cursor, files[i], file_len);
+        cursor += file_len;
         if (i < count - 1)
         {
-            strcat(joined, " ");
+            *cursor++ = ' ';
         }
     }
+    *cursor = '\0';
     return joined;
 }
 

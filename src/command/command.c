@@ -100,8 +100,10 @@ static char *build_script_command(const char *config_path, const char *filepath,
         return NULL;
     }
 
-    size_t extra_len = (extra_args && extra_args[0] != '\0') ? strlen(extra_args) + 1 : 0;
-    size_t command_len = strlen(script_file_path) + extra_len + strlen(filepath) + 2;
+    size_t script_len = strlen(script_file_path);
+    size_t filepath_len = strlen(filepath);
+    size_t extra_args_len = (extra_args && extra_args[0] != '\0') ? strlen(extra_args) : 0;
+    size_t command_len = script_len + filepath_len + extra_args_len + (extra_args_len > 0 ? 3 : 2);
     char *command = malloc(command_len);
     if (command == NULL)
     {
@@ -110,10 +112,19 @@ static char *build_script_command(const char *config_path, const char *filepath,
         return NULL;
     }
 
-    if (extra_len > 0)
-        snprintf(command, command_len, "%s %s %s", script_file_path, extra_args, filepath);
-    else
-        snprintf(command, command_len, "%s %s", script_file_path, filepath);
+    char *cursor = command;
+    memcpy(cursor, script_file_path, script_len);
+    cursor += script_len;
+    *cursor++ = ' ';
+    if (extra_args_len > 0)
+    {
+        memcpy(cursor, extra_args, extra_args_len);
+        cursor += extra_args_len;
+        *cursor++ = ' ';
+    }
+    memcpy(cursor, filepath, filepath_len);
+    cursor += filepath_len;
+    *cursor = '\0';
 
     free(script_file_path);
     trim(command);
@@ -143,15 +154,27 @@ char *create_email_send_command(const char *email_list, const char *file, uint32
         return NULL;
     }
 
-    strcpy(full_command, command_git);
+    char *cursor = full_command;
+    size_t part_len = strlen(command_git);
+    memcpy(cursor, command_git, part_len);
+    cursor += part_len;
     for (size_t i = 0; i < NUM_SEND_FLAGS; i++)
     {
         if (flags & send_flags[i].bit)
-            strcat(full_command, send_flags[i].str);
+        {
+            part_len = strlen(send_flags[i].str);
+            memcpy(cursor, send_flags[i].str, part_len);
+            cursor += part_len;
+        }
     }
 
-    strcat(full_command, email_list);
-    strcat(full_command, file);
+    part_len = strlen(email_list);
+    memcpy(cursor, email_list, part_len);
+    cursor += part_len;
+    part_len = strlen(file);
+    memcpy(cursor, file, part_len);
+    cursor += part_len;
+    *cursor = '\0';
 
     return full_command;
 }
@@ -309,13 +332,16 @@ int run_virtual_testing_command(const char *config_path, uint32_t flags)
         goto cleanup;
     }
 
-    snprintf(custom_virtual_configuration, cmd_len,
-             "%s -kernel %s -m %s -smp %s %s",
-             script_file_path,
-             filepath,
-             memory_size,
-             cpu_count,
-             virtual_testing_flags);
+    char *cursor = custom_virtual_configuration;
+    const char *parts[] = {script_file_path, " -kernel ", filepath, " -m ", memory_size,
+                           " -smp ", cpu_count, " ", virtual_testing_flags};
+    for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); ++i)
+    {
+        size_t part_len = strlen(parts[i]);
+        memcpy(cursor, parts[i], part_len);
+        cursor += part_len;
+    }
+    *cursor = '\0';
 
     handle_info("Custom virtual testing configuration:");
     fprintf(stdout, "%s\n", custom_virtual_configuration);
