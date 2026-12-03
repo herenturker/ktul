@@ -13,8 +13,6 @@ on:
       - '**.c'
       - '**.h'
       - '.github/workflows/**'
-  # SECURITY: pull_request_target runs with secrets. We ONLY use it
-  # to post comments on issues/PRs from forks, NEVER to run PR code.
   pull_request_target:
     types: [ opened, synchronize ]
     branches: [ "main", "master" ]
@@ -29,16 +27,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # ──────────────────────────────────────────────────────────────
-  # 1. C Static Analysis (Runs only on push / pull_request)
-  # ──────────────────────────────────────────────────────────────
   c-static-analysis:
     name: C Deep Static Analysis & Optimization
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
-      security-events: write   # For SARIF uploads
+      security-events: write
 
     if: github.event_name != 'pull_request_target'
 
@@ -96,15 +91,29 @@ jobs:
       - name: Clang-Tidy (Security & Optimization)
         if: steps.files.outputs.has_files == 'true'
         run: |
-          COMPILE_ARGS=""
-          if [ -f build/compile_commands.json ]; then
-            COMPILE_ARGS="-p build"
+          C_FILES=$(find . -type f -name "*.c" -not -path "./.git/*")
+          if [ -z "$C_FILES" ]; then
+            echo "No .c files found — skipping clang-tidy"
+            exit 0
           fi
-          clang-tidy \
-            --checks='-*,bugprone-*,cert-*,clang-analyzer-*,performance-*,readability-redundant-*,readability-simplify-*,clang-diagnostic-*,-cert-err33-c'
-            --warnings-as-errors='clang-analyzer-security.*,bugprone-*,-cert-err33-c'
-            $COMPILE_ARGS \
-            $(find . -type f -name "*.c") -- -I.
+
+          CHECKS='-*,bugprone-*,cert-*,clang-analyzer-*,performance-*,readability-redundant-*,readability-simplify-*,clang-diagnostic-*,-cert-err33-c'
+          WARN_AS_ERR='clang-analyzer-security.*,bugprone-*'
+
+          if [ -f build/compile_commands.json ]; then
+            clang-tidy \
+              --checks="$CHECKS" \
+              --warnings-as-errors="$WARN_AS_ERR" \
+              --extra-arg-before=-I. \
+              -p build \
+              $C_FILES
+          else
+            clang-tidy \
+              --checks="$CHECKS" \
+              --warnings-as-errors="$WARN_AS_ERR" \
+              --extra-arg-before=-I. \
+              $C_FILES
+          fi
 
       - name: GCC Strict Warnings
         if: steps.files.outputs.has_files == 'true'
@@ -130,7 +139,6 @@ jobs:
             /src
 
       - name: Upload Semgrep SARIF
-        # Only upload if the file actually exists — otherwise skip gracefully
         if: always() && steps.files.outputs.has_files == 'true' && hashFiles('semgrep.sarif') != ''
         uses: github/codeql-action/upload-sarif@v4
         with:
@@ -150,16 +158,12 @@ jobs:
           exit-code: '1'
 
       - name: Upload Trivy SARIF
-        # Only upload if the file actually exists — otherwise skip gracefully
         if: always() && steps.files.outputs.has_files == 'true' && hashFiles('trivy-results.sarif') != ''
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-results.sarif
           category: trivy
 
-  # ──────────────────────────────────────────────────────────────
-  # 2. Gemini AI Code Review & Issue Triage (Privileged Job)
-  # ──────────────────────────────────────────────────────────────
   gemini-review:
     name: Gemini AI Review
     runs-on: ubuntu-latest
