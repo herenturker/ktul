@@ -90,7 +90,7 @@ int main(int argc, char *argv[])
         }
     }
 
-    if (optind >= argc)
+    if (optind >= argc && !(flags & FLAG_HELP) && !(flags & FLAG_VERSION) && !(flags & FLAG_VIRTUAL_TESTING))
     {
         handle_error("Patch file missing. Use -h or --help for usage information.");
     }
@@ -195,7 +195,6 @@ int main(int argc, char *argv[])
     if (flags & FLAG_VIRTUAL_TESTING)
     {
         run_virtual_testing_command(config_path, flags);
-        handle_success("Virtual testing completed successfully.");
     }
 
     return EXIT_SUCCESS;
