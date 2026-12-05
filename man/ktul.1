@@ -1,0 +1,47 @@
+.TH KTUL 1 "December 2026" "ktul 0.2.1" "User Commands"
+.SH NAME
+ktul \- fast CLI tool to automate Linux kernel patch validation and submission
+.SH SYNOPSIS
+.B ktul
+[\fIOPTIONS\fR] \fI<patch-file>\fR...
+.SH DESCRIPTION
+.B ktul
+is a lightweight C utility designed to automate running
+.BR checkpatch.pl ,
+discovering maintainers and mailing lists via
+.BR get_maintainer.pl ,
+and generating ready-to-run
+.B git send-email
+commands for Linux kernel development.
+.SH OPTIONS
+.TP
+.BR \-a ", " \-\-annotate
+Add \fB\-\-annotate\fR flag to \fBgit send-email\fR.
+.TP
+.BR \-d ", " \-\-dry\-run
+Add \fB\-\-dry\-run\fR flag to \fBgit send-email\fR.
+.TP
+.BR \-n ", " \-\-no\-cc
+Exclude CC recipients (send to maintainers only).
+.TP
+.BR \-c ", " \-\-confirm
+Add \fB\-\-confirm=always\fR to \fBgit send-email\fR.
+.TP
+.BR \-p ", " \-\-checkpatch
+Run \fBcheckpatch.pl\fR with strict rules.
+.TP
+.BR \-r ", " \-\-get\-recipients
+Run \fBget_maintainer.pl\fR and generate \fBgit send-email\fR command.
+.TP
+.BR \-v ", " \-\-version
+Display version information and exit.
+.TP
+.BR \-t ", " \-\-test
+Run virtual testing.
+.TP
+.BR \-h ", " \-\-help
+Display help message and exit.
+.SH AUTHOR
+Written by Habil Eren Turker <habilerenturker@hotmail.com>.
+.SH LICENSE
+MIT License.

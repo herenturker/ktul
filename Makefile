@@ -1,8 +1,12 @@
-CC         := gcc
-CSTD 	   := -std=c11 -D_GNU_SOURCE
+CC         ?= gcc
+CSTD       := -std=c11 -D_GNU_SOURCE
 SRC_DIR    := src
 BUILD_ROOT := build
 ARGS       ?=
+
+PREFIX     ?= /usr/local
+BINDIR     ?= $(PREFIX)/bin
+MANDIR     ?= $(PREFIX)/share/man/man1
 
 # ---------- Warning set ----------
 WARNINGS := \
@@ -34,18 +38,17 @@ ifdef STRICT
 WARNINGS += -Werror
 endif
 
-# ---------- Hardening ----------
+# ---------- Portable Hardening ----------
 HARDENING := \
 	-D_FORTIFY_SOURCE=3 \
 	-fstack-protector-strong \
 	-fstack-clash-protection \
-	-fcf-protection=full \
 	-fno-common \
 	-fno-omit-frame-pointer \
 	-fPIE \
 	-ftrivial-auto-var-init=zero
 
-OPTIMIZE := -O2 -g3 -fno-plt
+OPTIMIZE ?= -O2 -g -fno-plt
 
 SANITIZE := \
 	-fsanitize=address,undefined,float-divide-by-zero \
@@ -60,16 +63,16 @@ BASE_LDFLAGS := \
 	-pie
 
 # ---------- Per-config flags ----------
-CFLAGS_release := $(CSTD) $(WARNINGS) $(HARDENING) $(OPTIMIZE) -DNDEBUG
-CFLAGS_debug   := $(CSTD) $(WARNINGS) $(HARDENING) -O1 -g3 -DDEBUG $(SANITIZE)
-CFLAGS_analyze := $(CSTD) $(WARNINGS) -O0 -g3 -fanalyzer
+CFLAGS_release := $(CSTD) $(WARNINGS) $(HARDENING) $(OPTIMIZE) -DNDEBUG $(CPPFLAGS) $(CFLAGS)
+CFLAGS_debug   := $(CSTD) $(WARNINGS) $(HARDENING) -O1 -g3 -DDEBUG $(SANITIZE) $(CPPFLAGS) $(CFLAGS)
+CFLAGS_analyze := $(CSTD) $(WARNINGS) -O0 -g3 -fanalyzer $(CPPFLAGS) $(CFLAGS)
 
-LDFLAGS_release := $(BASE_LDFLAGS)
-LDFLAGS_debug   := $(BASE_LDFLAGS) $(SANITIZE)
-LDFLAGS_analyze := $(BASE_LDFLAGS)
+LDFLAGS_release := $(BASE_LDFLAGS) $(LDFLAGS)
+LDFLAGS_debug   := $(BASE_LDFLAGS) $(SANITIZE) $(LDFLAGS)
+LDFLAGS_analyze := $(BASE_LDFLAGS) $(LDFLAGS)
 
 # ---------- Sources & per-config objects ----------
-SRCS := $(shell find $(SRC_DIR) -type f -name '*.c')
+SRCS := $(sort $(shell find $(SRC_DIR) -type f -name '*.c'))
 
 OBJS_release := $(patsubst $(SRC_DIR)/%.c,$(BUILD_ROOT)/release/obj/%.o,$(SRCS))
 OBJS_debug   := $(patsubst $(SRC_DIR)/%.c,$(BUILD_ROOT)/debug/obj/%.o,$(SRCS))
@@ -79,13 +82,13 @@ BIN_release := $(BUILD_ROOT)/release/ktul
 BIN_debug   := $(BUILD_ROOT)/debug/ktul
 
 # ---------- Targets ----------
-.PHONY: all compile run run-release auto release debug analyze clean
+.PHONY: all compile run run-release auto release debug analyze install uninstall clean
 
-all: compile
+all: release
 
-compile: debug
+compile: release
 
-run: compile
+run: debug
 	@echo "Running $(BIN_debug) $(ARGS)"
 	@./$(BIN_debug) $(ARGS)
 
@@ -126,6 +129,18 @@ $(BUILD_ROOT)/analyze/obj/%.o: $(SRC_DIR)/%.c
 	$(CC) $(CFLAGS_analyze) -MMD -MP -c $< -o $@
 
 -include $(wildcard $(BUILD_ROOT)/*/obj/*.d)
+
+install: $(BIN_release)
+	install -d $(DESTDIR)$(BINDIR)
+	install -m 0755 $(BIN_release) $(DESTDIR)$(BINDIR)/ktul
+	@if [ -f man/ktul.1 ]; then \
+		install -d $(DESTDIR)$(MANDIR); \
+		install -m 0644 man/ktul.1 $(DESTDIR)$(MANDIR)/ktul.1; \
+	fi
+
+uninstall:
+	rm -f $(DESTDIR)$(BINDIR)/ktul
+	rm -f $(DESTDIR)$(MANDIR)/ktul.1
 
 clean:
 	@echo "Cleaning up..."
