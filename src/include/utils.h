@@ -17,337 +17,325 @@
 #include <sys/wait.h>
 #include <stdio.h>
 
+#ifndef ARRAY_SIZE
+#define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
+#endif
+
 static inline void trim(char *str)
 {
-    char *end;
-    while (isspace((unsigned char)*str))
-        str++;
-    if (*str == 0)
-        return;
+	char *end;
 
-    end = str + strlen(str) - 1;
-    while (end > str && isspace((unsigned char)*end))
-        end--;
-    end[1] = '\0';
+	while (isspace((unsigned char)*str))
+		str++;
+	if (*str == 0)
+		return;
+
+	end = str + strlen(str) - 1;
+	while (end > str && isspace((unsigned char)*end))
+		end--;
+	end[1] = '\0';
 }
 
 static inline char **split_command(const char *cmd, char **cmd_copy_out)
 {
-    if (!cmd || !cmd_copy_out)
-    {
-        return NULL;
-    }
+	if (!cmd || !cmd_copy_out) {
+		return NULL;
+	}
 
-    char *copy = strdup(cmd);
-    if (!copy)
-    {
-        return NULL;
-    }
+	char *copy = strdup(cmd);
 
-    size_t cap = 16;
-    size_t count = 0;
-    char **args = malloc(cap * sizeof(char *));
-    if (!args)
-    {
-        free(copy);
-        return NULL;
-    }
+	if (!copy) {
+		return NULL;
+	}
 
-    char *p = copy;
+	size_t cap = 16;
+	size_t count = 0;
+	char **args = malloc(cap * sizeof(char *));
 
-    while (*p)
-    {
-        while (*p == ' ' || *p == '\t' || *p == '\n')
-        {
-            p++;
-        }
+	if (!args) {
+		free(copy);
+		return NULL;
+	}
 
-        if (*p == '\0')
-        {
-            break;
-        }
+	char *p = copy;
 
-        if (count + 1 >= cap)
-        {
-            cap *= 2;
-            char **tmp = realloc(args, cap * sizeof(char *));
-            if (!tmp)
-            {
-                free(args);
-                free(copy);
-                return NULL;
-            }
-            args = tmp;
-        }
+	while (*p) {
+		while (*p == ' ' || *p == '\t' || *p == '\n') {
+			p++;
+		}
 
-        char *dst = p;
-        args[count++] = dst;
-        char quote = 0;
+		if (*p == '\0') {
+			break;
+		}
 
-        while (*p)
-        {
-            if (quote)
-            {
-                if (*p == quote)
-                {
-                    quote = 0;
-                }
-                else
-                {
-                    *dst++ = *p;
-                }
-            }
-            else
-            {
-                if (*p == '"' || *p == '\'')
-                {
-                    quote = *p;
-                }
-                else if (*p == ' ' || *p == '\t' || *p == '\n')
-                {
-                    p++;
-                    break;
-                }
-                else
-                {
-                    *dst++ = *p;
-                }
-            }
-            p++;
-        }
+		if (count + 1 >= cap) {
+			cap *= 2;
+			char **tmp = realloc(args, cap * sizeof(char *));
 
-        if (quote != 0)
-        {
-            free(args);
-            free(copy);
-            return NULL;
-        }
+			if (!tmp) {
+				free(args);
+				free(copy);
+				return NULL;
+			}
+			args = tmp;
+		}
 
-        *dst = '\0';
-    }
+		char *dst = p;
 
-    if (count == 0)
-    {
-        free(args);
-        free(copy);
-        return NULL;
-    }
+		args[count++] = dst;
+		char quote = 0;
 
-    args[count] = NULL;
-    *cmd_copy_out = copy;
-    return args;
+		while (*p) {
+			if (quote) {
+				if (*p == quote) {
+					quote = 0;
+				} else {
+					*dst++ = *p;
+				}
+			} else {
+				if (*p == '"' || *p == '\'') {
+					quote = *p;
+				} else if (*p == ' ' || *p == '\t' ||
+					   *p == '\n') {
+					p++;
+					break;
+				} else {
+					*dst++ = *p;
+				}
+			}
+			p++;
+		}
+
+		if (quote != 0) {
+			free(args);
+			free(copy);
+			return NULL;
+		}
+
+		*dst = '\0';
+	}
+
+	if (count == 0) {
+		free(args);
+		free(copy);
+		return NULL;
+	}
+
+	args[count] = NULL;
+	*cmd_copy_out = copy;
+	return args;
 }
 
 static inline int run_command_with_pid(const char *cmd, char **output_out)
 {
-    int pipefd[2];
-    if (output_out != NULL)
-    {
-        *output_out = NULL;
-        if (pipe(pipefd) == -1)
-        {
-            handle_error("Failed to create pipe.");
-            return -1;
-        }
-    }
+	int pipefd[2];
 
-    char *cmd_copy = NULL;
-    char **args = split_command(cmd, &cmd_copy);
-    if (!args)
-    {
-        if (output_out != NULL)
-        {
-            close(pipefd[0]);
-            close(pipefd[1]);
-        }
-        handle_error("Failed to parse command arguments.");
-        return -1;
-    }
+	if (output_out != NULL) {
+		*output_out = NULL;
+		if (pipe(pipefd) == -1) {
+			handle_error("Failed to create pipe.");
+			return -1;
+		}
+	}
 
-    pid_t pid = fork();
-    if (pid < 0)
-    {
-        free(args);
-        free(cmd_copy);
-        if (output_out != NULL)
-        {
-            close(pipefd[0]);
-            close(pipefd[1]);
-        }
-        handle_error("fork() failed.");
-        return -1;
-    }
+	char *cmd_copy = NULL;
+	char **args = split_command(cmd, &cmd_copy);
 
-    if (pid == 0)
-    {
-        if (output_out != NULL)
-        {
-            close(pipefd[0]);
-            if (dup2(pipefd[1], STDOUT_FILENO) == -1)
-            {
-                _exit(EXIT_FAILURE);
-            }
-            close(pipefd[1]);
-        }
+	if (!args) {
+		if (output_out != NULL) {
+			close(pipefd[0]);
+			close(pipefd[1]);
+		}
+		handle_error("Failed to parse command arguments.");
+		return -1;
+	}
 
-        execvp(args[0], args);
-        _exit(EXIT_FAILURE);
-    }
+	pid_t pid = fork();
 
-    free(args);
-    free(cmd_copy);
+	if (pid < 0) {
+		free(args);
+		free(cmd_copy);
+		if (output_out != NULL) {
+			close(pipefd[0]);
+			close(pipefd[1]);
+		}
+		handle_error("fork() failed.");
+		return -1;
+	}
 
-    if (output_out != NULL)
-    {
-        close(pipefd[1]);
-        size_t cap = 1024;
-        size_t len = 0;
-        char *buf = malloc(cap);
-        if (!buf)
-        {
-            close(pipefd[0]);
-            waitpid(pid, NULL, 0);
-            handle_error("Failed to allocate buffer for process output.");
-            return -1;
-        }
+	if (pid == 0) {
+		if (output_out != NULL) {
+			close(pipefd[0]);
+			if (dup2(pipefd[1], STDOUT_FILENO) == -1) {
+				_exit(EXIT_FAILURE);
+			}
+			close(pipefd[1]);
+		}
 
-        ssize_t n;
-        while ((n = read(pipefd[0], buf + len, cap - len - 1)) > 0)
-        {
-            len += (size_t)n;
-            if (len + 1 >= cap)
-            {
-                cap *= 2;
-                char *tmp = realloc(buf, cap);
-                if (!tmp)
-                {
-                    free(buf);
-                    close(pipefd[0]);
-                    waitpid(pid, NULL, 0);
-                    handle_error("Failed to reallocate buffer for process output.");
-                    return -1;
-                }
-                buf = tmp;
-            }
-        }
-        buf[len] = '\0';
-        close(pipefd[0]);
-        *output_out = buf;
-    }
+		execvp(args[0], args);
+		_exit(EXIT_FAILURE);
+	}
 
-    int status = 0;
-    if (waitpid(pid, &status, 0) == -1)
-    {
-        handle_error("waitpid() failed.");
-        return -1;
-    }
+	free(args);
+	free(cmd_copy);
 
-    if (WIFEXITED(status))
-    {
-        return WEXITSTATUS(status);
-    }
+	if (output_out != NULL) {
+		close(pipefd[1]);
+		size_t cap = 1024;
+		size_t len = 0;
+		char *buf = malloc(cap);
 
-    return -1;
+		if (!buf) {
+			close(pipefd[0]);
+			waitpid(pid, NULL, 0);
+			handle_error(
+				"Failed to allocate buffer for process output.");
+			return -1;
+		}
+
+		ssize_t n;
+
+		while ((n = read(pipefd[0], buf + len, cap - len - 1)) > 0) {
+			len += (size_t)n;
+			if (len + 1 >= cap) {
+				cap *= 2;
+				char *tmp = realloc(buf, cap);
+
+				if (!tmp) {
+					free(buf);
+					close(pipefd[0]);
+					waitpid(pid, NULL, 0);
+					handle_error(
+						"Failed to reallocate buffer for process output.");
+					return -1;
+				}
+				buf = tmp;
+			}
+		}
+		buf[len] = '\0';
+		close(pipefd[0]);
+		*output_out = buf;
+	}
+
+	int status = 0;
+
+	if (waitpid(pid, &status, 0) == -1) {
+		handle_error("waitpid() failed.");
+		return -1;
+	}
+
+	if (WIFEXITED(status)) {
+		return WEXITSTATUS(status);
+	}
+
+	return -1;
 }
 
-static inline void append_unique_lines(char **dest, size_t *dest_len, size_t *dest_cap, const char *src)
+static inline void append_unique_lines(char **dest, size_t *dest_len,
+				       size_t *dest_cap, const char *src)
 {
-    if (src == NULL)
-    {
-        return;
-    }
+	if (src == NULL) {
+		return;
+	}
 
-    const char *line_start = src;
+	const char *line_start = src;
 
-    while (*line_start != '\0')
-    {
-        const char *line_end = strchr(line_start, '\n');
-        size_t line_len = line_end ? (size_t)(line_end - line_start) : strlen(line_start);
+	while (*line_start != '\0') {
+		const char *line_end = strchr(line_start, '\n');
+		size_t line_len = line_end ? (size_t)(line_end - line_start) :
+					     strlen(line_start);
 
-        if (line_len > 0)
-        {
-            char *line = strndup(line_start, line_len);
-            if (line)
-            {
-                int exists = 0;
-                if (*dest != NULL)
-                {
-                    const char *p = *dest;
-                    while (*p != '\0')
-                    {
-                        const char *nl = strchr(p, '\n');
-                        size_t len = nl ? (size_t)(nl - p) : strlen(p);
-                        if (len == line_len && strncmp(p, line, line_len) == 0)
-                        {
-                            exists = 1;
-                            break;
-                        }
-                        if (!nl)
-                            break;
-                        p = nl + 1;
-                    }
-                }
+		if (line_len > 0) {
+			char *line = strndup(line_start, line_len);
 
-                if (!exists)
-                {
-                    size_t needed = *dest_len + line_len + 2;
-                    if (needed > *dest_cap)
-                    {
-                        size_t new_cap = (*dest_cap == 0) ? 1024 : *dest_cap * 2;
-                        while (new_cap < needed)
-                            new_cap *= 2;
-                        char *tmp = realloc(*dest, new_cap);
-                        if (tmp)
-                        {
-                            *dest = tmp;
-                            *dest_cap = new_cap;
-                        }
-                    }
-                    if (*dest != NULL && *dest_len + line_len + 2 <= *dest_cap)
-                    {
-                        memcpy(*dest + *dest_len, line, line_len);
-                        *dest_len += line_len;
-                        (*dest)[(*dest_len)++] = '\n';
-                        (*dest)[*dest_len] = '\0';
-                    }
-                }
-                free(line);
-            }
-        }
+			if (line) {
+				int exists = 0;
 
-        if (!line_end)
-            break;
-        line_start = line_end + 1;
-    }
+				if (*dest != NULL) {
+					const char *p = *dest;
+
+					while (*p != '\0') {
+						const char *nl =
+							strchr(p, '\n');
+						size_t len =
+							nl ? (size_t)(nl - p) :
+							     strlen(p);
+						if (len == line_len &&
+						    strncmp(p, line,
+							    line_len) == 0) {
+							exists = 1;
+							break;
+						}
+						if (!nl)
+							break;
+						p = nl + 1;
+					}
+				}
+
+				if (!exists) {
+					size_t needed =
+						*dest_len + line_len + 2;
+					if (needed > *dest_cap) {
+						size_t new_cap =
+							(*dest_cap == 0) ?
+								1024 :
+								*dest_cap * 2;
+						while (new_cap < needed)
+							new_cap *= 2;
+						char *tmp =
+							realloc(*dest, new_cap);
+						if (tmp) {
+							*dest = tmp;
+							*dest_cap = new_cap;
+						}
+					}
+					if (*dest != NULL &&
+					    *dest_len + line_len + 2 <=
+						    *dest_cap) {
+						memcpy(*dest + *dest_len, line,
+						       line_len);
+						*dest_len += line_len;
+						(*dest)[(*dest_len)++] = '\n';
+						(*dest)[*dest_len] = '\0';
+					}
+				}
+				free(line);
+			}
+		}
+
+		if (!line_end)
+			break;
+		line_start = line_end + 1;
+	}
 }
 
 static inline char *join_patch_files(char **files, int count)
 {
-    size_t total_len = 1;
-    for (int i = 0; i < count; i++)
-    {
-        total_len += strlen(files[i]) + (i < count - 1 ? 1 : 0);
-    }
+	size_t total_len = 1;
 
-    char *joined = malloc(total_len);
-    if (!joined)
-    {
-        return NULL;
-    }
+	for (int i = 0; i < count; i++) {
+		total_len += strlen(files[i]) + (i < count - 1 ? 1 : 0);
+	}
 
-    char *cursor = joined;
-    for (int i = 0; i < count; i++)
-    {
-        size_t file_len = strlen(files[i]);
-        memcpy(cursor, files[i], file_len);
-        cursor += file_len;
-        if (i < count - 1)
-        {
-            *cursor++ = ' ';
-        }
-    }
-    *cursor = '\0';
-    return joined;
+	char *joined = malloc(total_len);
+
+	if (!joined) {
+		return NULL;
+	}
+
+	char *cursor = joined;
+
+	for (int i = 0; i < count; i++) {
+		size_t file_len = strlen(files[i]);
+
+		memcpy(cursor, files[i], file_len);
+		cursor += file_len;
+		if (i < count - 1) {
+			*cursor++ = ' ';
+		}
+	}
+	*cursor = '\0';
+	return joined;
 }
 
 #endif // UTILS_H

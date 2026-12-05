@@ -22,185 +22,188 @@
 
 static void print_usage(void)
 {
-    printf("Usage: ktul [OPTIONS] <patch-file>...\n\n"
-           "Options:\n"
-           "  -a, --annotate         Add --annotate flag to git send-email\n"
-           "  -d, --dry-run          Add --dry-run flag to git send-email\n"
-           "  -n, --no-cc            Exclude CC recipients (maintainers only)\n"
-           "  -c, --confirm          Add --confirm=always to git send-email\n"
-           "  -p, --checkpatch       Run checkpatch.pl with strict rules\n"
-           "  -r, --get-recipients   Run get_maintainer.pl to fetch recipients\n"
-           "  -v, --version          Display the version of ktul\n"
-           "  -t, --test             Run virtual testing\n"
-           "  -h, --help             Display this help message and exit\n");
+	printf("Usage: ktul [OPTIONS] <patch-file>...\n\n"
+	       "Options:\n"
+	       "  -a, --annotate         Add --annotate flag to git send-email\n"
+	       "  -d, --dry-run          Add --dry-run flag to git send-email\n"
+	       "  -n, --no-cc            Exclude CC recipients (maintainers only)\n"
+	       "  -c, --confirm          Add --confirm=always to git send-email\n"
+	       "  -p, --checkpatch       Run checkpatch.pl with strict rules\n"
+	       "  -r, --get-recipients   Run get_maintainer.pl to fetch recipients\n"
+	       "  -v, --version          Display the version of ktul\n"
+	       "  -t, --test             Run virtual testing\n"
+	       "  -h, --help             Display this help message and exit\n");
 }
 
 int main(int argc, char *argv[])
 {
-    uint32_t flags = 0;
-    int opt;
+	uint32_t flags = 0;
+	int opt;
 
-    static struct option long_options[] = {
-        {"annotate", no_argument, 0, 'a'},
-        {"dry-run", no_argument, 0, 'd'},
-        {"no-cc", no_argument, 0, 'n'},
-        {"confirm", no_argument, 0, 'c'},
-        {"checkpatch", no_argument, 0, 'p'},
-        {"get-recipients", no_argument, 0, 'r'},
-        {"help", no_argument, 0, 'h'},
-        {"version", no_argument, 0, 'v'},
-        {"test", no_argument, 0, 't'},
-        {0, 0, 0, 0}};
+	static struct option long_options[] = {
+		{ "annotate", no_argument, 0, 'a' },
+		{ "dry-run", no_argument, 0, 'd' },
+		{ "no-cc", no_argument, 0, 'n' },
+		{ "confirm", no_argument, 0, 'c' },
+		{ "checkpatch", no_argument, 0, 'p' },
+		{ "get-recipients", no_argument, 0, 'r' },
+		{ "help", no_argument, 0, 'h' },
+		{ "version", no_argument, 0, 'v' },
+		{ "test", no_argument, 0, 't' },
+		{ 0, 0, 0, 0 }
+	};
 
-    while ((opt = getopt_long(argc, argv, "adncprhvt", long_options, NULL)) != -1)
-    {
-        switch (opt)
-        {
-        case 'a':
-            flags |= FLAG_ANNOTATE;
-            break;
-        case 'd':
-            flags |= FLAG_DRY_RUN;
-            break;
-        case 'n':
-            flags |= FLAG_NO_CC;
-            break;
-        case 'c':
-            flags |= FLAG_CONFIRM;
-            break;
-        case 'p':
-            flags |= FLAG_CHECKPATCH;
-            break;
-        case 'r':
-            flags |= FLAG_GET_RECIPIENTS;
-            break;
-        case 'h':
-            print_usage();
-            return EXIT_SUCCESS;
-        case 'v':
-            print_version();
-            return EXIT_SUCCESS;
-        case 't':
-            flags |= FLAG_VIRTUAL_TESTING;
-            break;
-        default:
-            handle_error("Invalid option. Use -h or --help for usage information.");
-        }
-    }
+	while ((opt = getopt_long(argc, argv, "adncprhvt", long_options,
+				  NULL)) != -1) {
+		switch (opt) {
+		case 'a':
+			flags |= FLAG_ANNOTATE;
+			break;
+		case 'd':
+			flags |= FLAG_DRY_RUN;
+			break;
+		case 'n':
+			flags |= FLAG_NO_CC;
+			break;
+		case 'c':
+			flags |= FLAG_CONFIRM;
+			break;
+		case 'p':
+			flags |= FLAG_CHECKPATCH;
+			break;
+		case 'r':
+			flags |= FLAG_GET_RECIPIENTS;
+			break;
+		case 'h':
+			print_usage();
+			return EXIT_SUCCESS;
+		case 'v':
+			print_version();
+			return EXIT_SUCCESS;
+		case 't':
+			flags |= FLAG_VIRTUAL_TESTING;
+			break;
+		default:
+			handle_error(
+				"Invalid option. Use -h or --help for usage information.");
+		}
+	}
 
-    if (optind >= argc && !(flags & FLAG_HELP) && !(flags & FLAG_VERSION) && !(flags & FLAG_VIRTUAL_TESTING))
-    {
-        handle_error("Patch file missing. Use -h or --help for usage information.");
-    }
+	if (optind >= argc && !(flags & FLAG_HELP) && !(flags & FLAG_VERSION) &&
+	    !(flags & FLAG_VIRTUAL_TESTING)) {
+		handle_error(
+			"Patch file missing. Use -h or --help for usage information.");
+	}
 
-    int patch_count = argc - optind;
-    char **patch_files = &argv[optind];
+	int patch_count = argc - optind;
+	char **patch_files = &argv[optind];
 
-    KtulConfig config;
-    char config_path[MAX_PATH_LEN];
+	KtulConfig config;
+	char config_path[MAX_PATH_LEN];
 
-    const char *home = getenv("HOME");
-    if (home)
-    {
-        static const char config_suffix[] = "/.ktulconfig";
-        size_t home_len = strlen(home);
-        if (home_len > sizeof(config_path) - sizeof(config_suffix))
-        {
-            handle_error("HOME path is too long for the config path.");
-        }
-        memcpy(config_path, home, home_len);
-        memcpy(config_path + home_len, config_suffix, sizeof(config_suffix));
-    }
-    else
-    {
-        memcpy(config_path, ".ktulconfig", sizeof(".ktulconfig"));
-    }
+	const char *home = getenv("HOME");
 
-    if (load_config(config_path, &config) != 0)
-    {
-        handle_warning("Config file not found. Using default values.");
-        save_config(config_path, &config);
-    }
+	if (home) {
+		static const char config_suffix[] = "/.ktulconfig";
+		size_t home_len = strlen(home);
 
-    if (flags == 0)
-    {
-        handle_warning("No flags specified. Defaulting to --checkpatch and --get-recipients.");
-        flags = FLAG_CHECKPATCH | FLAG_GET_RECIPIENTS;
-    }
+		if (home_len > sizeof(config_path) - sizeof(config_suffix)) {
+			handle_error(
+				"HOME path is too long for the config path.");
+		}
+		memcpy(config_path, home, home_len);
+		memcpy(config_path + home_len, config_suffix,
+		       sizeof(config_suffix));
+	} else {
+		memcpy(config_path, ".ktulconfig", sizeof(".ktulconfig"));
+	}
 
-    if (flags & FLAG_CHECKPATCH)
-    {
-        for (int i = 0; i < patch_count; i++)
-        {
-            char *check_cmd = check_patch_command(config_path, patch_files[i], flags);
-            if (check_cmd != NULL)
-            {
-                handle_info(patch_files[i]);
-                int ret = run_command_with_pid(check_cmd, NULL);
-                free(check_cmd);
-                if (ret != 0)
-                {
-                    handle_error("checkpatch reported errors or warnings.");
-                }
-            }
-        }
-        handle_success("All patches passed checkpatch.");
-    }
+	if (load_config(config_path, &config) != 0) {
+		handle_warning("Config file not found. Using default values.");
+		save_config(config_path, &config);
+	}
 
-    if (flags & FLAG_GET_RECIPIENTS)
-    {
-        char *merged_recipients = NULL;
-        size_t merged_len = 0;
-        size_t merged_cap = 0;
+	if (flags == 0) {
+		handle_warning(
+			"No flags specified. Defaulting to --checkpatch and --get-recipients.");
+		flags = FLAG_CHECKPATCH | FLAG_GET_RECIPIENTS;
+	}
 
-        for (int i = 0; i < patch_count; i++)
-        {
-            char *recipients_cmd = get_recipients_command(config_path, patch_files[i], flags);
-            if (recipients_cmd != NULL)
-            {
-                char *recipients_output = NULL;
-                int ret = run_command_with_pid(recipients_cmd, &recipients_output);
-                free(recipients_cmd);
+	if (flags & FLAG_CHECKPATCH) {
+		for (int i = 0; i < patch_count; i++) {
+			char *check_cmd = check_patch_command(
+				config_path, patch_files[i], flags);
+			if (check_cmd != NULL) {
+				handle_info(patch_files[i]);
+				int ret = run_command_with_pid(check_cmd, NULL);
 
-                if (ret != 0 || recipients_output == NULL)
-                {
-                    free(recipients_output);
-                    free(merged_recipients);
-                    handle_error("Failed to fetch recipients.");
-                }
+				free(check_cmd);
+				if (ret != 0) {
+					handle_error(
+						"checkpatch reported errors or warnings.");
+				}
+			}
+		}
+		handle_success("All patches passed checkpatch.");
+	}
 
-                append_unique_lines(&merged_recipients, &merged_len, &merged_cap, recipients_output);
-                free(recipients_output);
-            }
-        }
+	if (flags & FLAG_GET_RECIPIENTS) {
+		char *merged_recipients = NULL;
+		size_t merged_len = 0;
+		size_t merged_cap = 0;
 
-        if (merged_recipients != NULL)
-        {
-            char ***emailing_list = get_emailing_list(merged_recipients);
-            free(merged_recipients);
+		for (int i = 0; i < patch_count; i++) {
+			char *recipients_cmd = get_recipients_command(
+				config_path, patch_files[i], flags);
+			if (recipients_cmd != NULL) {
+				char *recipients_output = NULL;
+				int ret = run_command_with_pid(
+					recipients_cmd, &recipients_output);
+				free(recipients_cmd);
 
-            char *email_list_str = create_email_list(emailing_list, flags);
-            free_emailing_list(emailing_list);
+				if (ret != 0 || recipients_output == NULL) {
+					free(recipients_output);
+					free(merged_recipients);
+					handle_error(
+						"Failed to fetch recipients.");
+				}
 
-            char *all_patches_str = join_patch_files(patch_files, patch_count);
-            char *email_command = create_email_send_command(email_list_str, all_patches_str, flags);
+				append_unique_lines(&merged_recipients,
+						    &merged_len, &merged_cap,
+						    recipients_output);
+				free(recipients_output);
+			}
+		}
 
-            free(email_list_str);
-            free(all_patches_str);
+		if (merged_recipients != NULL) {
+			char ***emailing_list =
+				get_emailing_list(merged_recipients);
+			free(merged_recipients);
 
-            if (email_command != NULL)
-            {
-                handle_success("Generated git send-email command:");
-                printf("\n%s\n", email_command);
-                free(email_command);
-            }
-        }
-    }
+			char *email_list_str =
+				create_email_list(emailing_list, flags);
+			free_emailing_list(emailing_list);
 
-    if (flags & FLAG_VIRTUAL_TESTING)
-    {
-        run_virtual_testing_command(config_path, flags);
-    }
+			char *all_patches_str =
+				join_patch_files(patch_files, patch_count);
+			char *email_command = create_email_send_command(
+				email_list_str, all_patches_str, flags);
 
-    return EXIT_SUCCESS;
+			free(email_list_str);
+			free(all_patches_str);
+
+			if (email_command != NULL) {
+				handle_success(
+					"Generated git send-email command:");
+				printf("\n%s\n", email_command);
+				free(email_command);
+			}
+		}
+	}
+
+	if (flags & FLAG_VIRTUAL_TESTING) {
+		run_virtual_testing_command(config_path, flags);
+	}
+
+	return EXIT_SUCCESS;
 }

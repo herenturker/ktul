@@ -12,7 +12,8 @@
 #include <stdio.h>
 
 #define KTUL_NAME "ktul"
-#define KTUL_DESCRIPTION "A lightweight CLI tool to automate patch validation,\nrecipient discovery and command generation\nfor Linux kernel development."
+#define KTUL_DESCRIPTION \
+	"A lightweight CLI tool to automate patch validation,\nrecipient discovery and command generation\nfor Linux kernel development."
 #define KTUL_VERSION_MAJOR 0
 #define KTUL_VERSION_MINOR 2
 #define KTUL_VERSION_PATCH 1
@@ -60,17 +61,18 @@
 
 #define KTUL_PLATFORM KTUL_OS "/" KTUL_ARCH
 
-#define KTUL_VERSION_BANNER                                                               \
-    KTUL_NAME " " KTUL_VERSION_FULL_NAME " (" KTUL_PLATFORM ")\n" KTUL_DESCRIPTION "\n\n" \
-              "Built:      " KTUL_BUILD_DATE " with " KTUL_COMPILER "\n"                  \
-              "Copyright:  (c) 2026 " KTUL_ORIGINAL_AUTHOR "\n"                           \
-              "License:    " KTUL_LICENSE "\n"                                            \
-              "Repository: " KTUL_REPO_URL "\n"                                           \
-              "Bugs:       " KTUL_BUG_REPORT "\n"
+#define KTUL_VERSION_BANNER                                                  \
+	KTUL_NAME " " KTUL_VERSION_FULL_NAME " (" KTUL_PLATFORM              \
+		  ")\n" KTUL_DESCRIPTION "\n\n"                              \
+		  "Built:      " KTUL_BUILD_DATE " with " KTUL_COMPILER "\n" \
+		  "Copyright:  (c) 2026 " KTUL_ORIGINAL_AUTHOR "\n"          \
+		  "License:    " KTUL_LICENSE "\n"                           \
+		  "Repository: " KTUL_REPO_URL "\n"                          \
+		  "Bugs:       " KTUL_BUG_REPORT "\n"
 
 static inline void print_version(void)
 {
-    printf("%s", KTUL_VERSION_BANNER);
+	printf("%s", KTUL_VERSION_BANNER);
 }
 
 #endif // KTUL_H
