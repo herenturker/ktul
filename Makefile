@@ -82,7 +82,7 @@ BIN_release := $(BUILD_ROOT)/release/ktul
 BIN_debug   := $(BUILD_ROOT)/debug/ktul
 
 # ---------- Targets ----------
-.PHONY: all compile run run-release auto release debug analyze install uninstall clean
+.PHONY: all compile run run-release auto release debug analyze install uninstall clean format
 
 all: release
 
@@ -145,3 +145,7 @@ uninstall:
 clean:
 	@echo "Cleaning up..."
 	@rm -rf $(BUILD_ROOT)
+
+format:
+	@echo "Formatting source files..."
+	@clang-format -i $(find src -type f \( -name '*.c' -o -name '*.h' \))

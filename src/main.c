@@ -24,20 +24,31 @@ static void print_usage(void)
 {
 	printf("Usage: ktul [OPTIONS] <patch-file>...\n\n"
 	       "Options:\n"
-	       "  -a, --annotate         Add --annotate flag to git send-email\n"
-	       "  -d, --dry-run          Add --dry-run flag to git send-email\n"
-	       "  -n, --no-cc            Exclude CC recipients (maintainers only)\n"
-	       "  -c, --confirm          Add --confirm=always to git send-email\n"
-	       "  -p, --checkpatch       Run checkpatch.pl with strict rules\n"
-	       "  -r, --get-recipients   Run get_maintainer.pl to fetch recipients\n"
-	       "  -v, --version          Display the version of ktul\n"
-	       "  -t, --test             Run virtual testing\n"
-	       "  -h, --help             Display this help message and exit\n");
+	       "  -a, --annotate          Add --annotate flag to git send-email\n"
+	       "  -d, --dry-run           Add --dry-run flag to git send-email\n"
+	       "  -n, --no-cc             Exclude CC recipients (maintainers only)\n"
+	       "  -c, --confirm           Add --confirm=always to git send-email\n"
+	       "  -p, --checkpatch        Run checkpatch.pl with strict rules\n"
+	       "  -r, --get-recipients    Run get_maintainer.pl to fetch recipients\n"
+	       "  -v, --version           Display the version of ktul\n"
+	       "  -t, --test              Run virtual testing\n"
+	       "  -h, --help              Display this help message and exit\n"
+	       "  -D, --dep3 <commit-url> Add --dep3 flag\n"
+	       "  -b, --bug <bug-no>      Add --bug flag\n"
+	       "  -q, --quilt-import      Add --quilt-import flag\n"
+	       "  -C, --changelog         Add --changelog flag\n"
+	       "  -S, --cve-check <CVE-ID> Add --cve-check flag\n"
+	       "  -Q, --quiet             Add --quiet flagl\n"
+	       "  -f, --config <file>     Specify a custom config file path\n"
+	       "  -o, --output <file>     Specify an output file for the command\n"
+	       "  -V, --verbose           Enable verbose output for debugging\n"
+	       "\n");
 }
 
 int main(int argc, char *argv[])
 {
 	uint32_t flags = 0;
+	ktul_opts opts = { 0 };
 	int opt;
 
 	static struct option long_options[] = {
@@ -244,6 +255,21 @@ int main(int argc, char *argv[])
 
 	if (flags & FLAG_VIRTUAL_TESTING) {
 		run_virtual_testing_command(config_path, flags);
+	}
+
+	if (flags & FLAG_DEP3 || flags & FLAG_BUG ||
+	    flags & FLAG_QUILT_IMPORT || flags & FLAG_CHANGELOG ||
+	    flags & FLAG_CVE_CHECK) {
+		handle_warning(
+			"Debian packaging management flags are not yet implemented.");
+
+		run_deb_pkg_management_command(config_path, &opts);
+	}
+
+	if (flags & FLAG_CONFIG || flags & FLAG_OUTPUT ||
+	    flags & FLAG_VERBOSE) {
+		handle_warning(
+			"General management flags are not yet implemented.");
 	}
 
 	return EXIT_SUCCESS;

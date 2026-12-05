@@ -10,6 +10,7 @@
 #include "../handle/handle.h"
 #include "../config/config.h"
 #include "../include/utils.h"
+
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -381,4 +382,55 @@ cleanup:
 	free(cpu_count);
 	free(ans);
 	return status;
+}
+
+int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts)
+{
+	if (config_path == NULL || opts == NULL) {
+		handle_error(
+			"Invalid arguments provided to run_deb_pkg_management_command.");
+		return -1;
+	}
+
+	if (opts->flags & FLAG_DEP3) {
+		char *dep3_cmd =
+			NULL; // Placeholder for the actual command construction logic
+		if (dep3_cmd != NULL) {
+			int ret = run_command_with_pid(dep3_cmd, NULL);
+			free(dep3_cmd);
+			if (ret != 0) {
+				handle_error("Failed to run dep3 command.");
+				return ret;
+			}
+		}
+	}
+
+	if (opts->flags & FLAG_BUG) {
+		char *bug_cmd =
+			NULL; // Placeholder for the actual command construction logic
+		if (bug_cmd != NULL) {
+			int ret = run_command_with_pid(bug_cmd, NULL);
+			free(bug_cmd);
+			if (ret != 0) {
+				handle_error("Failed to run bug command.");
+				return ret;
+			}
+		}
+	}
+
+	if (opts->flags & FLAG_CVE_CHECK) {
+		char *cve_cmd =
+			NULL; // Placeholder for the actual command construction logic
+		if (cve_cmd != NULL) {
+			int ret = run_command_with_pid(cve_cmd, NULL);
+			free(cve_cmd);
+			if (ret != 0) {
+				handle_error(
+					"Failed to run CVE check command.");
+				return ret;
+			}
+		}
+	}
+
+	return 0;
 }

@@ -15,9 +15,9 @@
 #define KTUL_DESCRIPTION \
 	"A lightweight CLI tool to automate patch validation,\nrecipient discovery and command generation\nfor Linux kernel development."
 #define KTUL_VERSION_MAJOR 0
-#define KTUL_VERSION_MINOR 2
-#define KTUL_VERSION_PATCH 1
-#define KTUL_VERSION_FULL_NAME "0.2.1-stable"
+#define KTUL_VERSION_MINOR 3
+#define KTUL_VERSION_PATCH 0
+#define KTUL_VERSION_FULL_NAME "0.3.0-alpha"
 
 #define KTUL_ORIGINAL_AUTHOR "Habil Eren Türker"
 #define KTUL_YEAR 2026
