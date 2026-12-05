@@ -18,9 +18,9 @@ typedef struct {
 	char maintainer_path[MAX_PATH_LEN];
 	char default_text_editor[MAX_PATH_LEN];
 	char default_virtual_tester[MAX_PATH_LEN];
-} KtulConfig;
+} ktul_config;
 
-int save_config(const char *filepath, const KtulConfig *cfg);
-int load_config(const char *filepath, KtulConfig *cfg);
+int save_config(const char *filepath, const ktul_config *cfg);
+int load_config(const char *filepath, ktul_config *cfg);
 
 #endif // CONFIG_H

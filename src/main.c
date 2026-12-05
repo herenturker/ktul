@@ -41,20 +41,34 @@ int main(int argc, char *argv[])
 	int opt;
 
 	static struct option long_options[] = {
+		/* Flags for kernel development */
 		{ "annotate", no_argument, 0, 'a' },
 		{ "dry-run", no_argument, 0, 'd' },
 		{ "no-cc", no_argument, 0, 'n' },
 		{ "confirm", no_argument, 0, 'c' },
 		{ "checkpatch", no_argument, 0, 'p' },
 		{ "get-recipients", no_argument, 0, 'r' },
+		{ "test", no_argument, 0, 't' },
+
+		/* Flags for Debian packaging management */
+		{ "dep3", required_argument, 0, 'D' },
+		{ "bug", required_argument, 0, 'b' },
+		{ "quilt-import", no_argument, 0, 'q' },
+		{ "changelog", no_argument, 0, 'C' },
+		{ "cve-check", required_argument, 0, 'S' },
+		{ "quiet", no_argument, 0, 'Q' },
+
+		/* Flags for general management */
 		{ "help", no_argument, 0, 'h' },
 		{ "version", no_argument, 0, 'v' },
-		{ "test", no_argument, 0, 't' },
+		{ "config", required_argument, 0, 'f' },
+		{ "output", required_argument, 0, 'o' },
+		{ "verbose", no_argument, 0, 'V' },
 		{ 0, 0, 0, 0 }
 	};
 
-	while ((opt = getopt_long(argc, argv, "adncprhvt", long_options,
-				  NULL)) != -1) {
+	while ((opt = getopt_long(argc, argv, "adncprhvtD:b:q:C:S:Qf:o:V",
+				  long_options, NULL)) != -1) {
 		switch (opt) {
 		case 'a':
 			flags |= FLAG_ANNOTATE;
@@ -83,6 +97,33 @@ int main(int argc, char *argv[])
 		case 't':
 			flags |= FLAG_VIRTUAL_TESTING;
 			break;
+		case 'D':
+			flags |= FLAG_DEP3;
+			break;
+		case 'b':
+			flags |= FLAG_BUG;
+			break;
+		case 'q':
+			flags |= FLAG_QUILT_IMPORT;
+			break;
+		case 'C':
+			flags |= FLAG_CHANGELOG;
+			break;
+		case 'S':
+			flags |= FLAG_CVE_CHECK;
+			break;
+		case 'Q':
+			flags |= FLAG_QUIET;
+			break;
+		case 'f':
+			flags |= FLAG_CONFIG;
+			break;
+		case 'o':
+			flags |= FLAG_OUTPUT;
+			break;
+		case 'V':
+			flags |= FLAG_VERBOSE;
+			break;
 		default:
 			handle_error(
 				"Invalid option. Use -h or --help for usage information.");
@@ -98,7 +139,7 @@ int main(int argc, char *argv[])
 	int patch_count = argc - optind;
 	char **patch_files = &argv[optind];
 
-	KtulConfig config;
+	ktul_config config;
 	char config_path[MAX_PATH_LEN];
 
 	const char *home = getenv("HOME");

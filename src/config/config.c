@@ -9,6 +9,7 @@
 #include "config.h"
 #include "../handle/handle.h"
 #include "../include/utils.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -27,7 +28,7 @@ static void copy_config_value(char destination[MAX_PATH_LEN],
 	destination[length] = '\0';
 }
 
-int save_config(const char *filepath, const KtulConfig *cfg)
+int save_config(const char *filepath, const ktul_config *cfg)
 {
 	if (filepath == NULL || cfg == NULL) {
 		handle_error("Invalid arguments provided to save_config.");
@@ -52,7 +53,7 @@ int save_config(const char *filepath, const KtulConfig *cfg)
 	return 0;
 }
 
-int load_config(const char *filepath, KtulConfig *cfg)
+int load_config(const char *filepath, ktul_config *cfg)
 {
 	if (filepath == NULL || cfg == NULL) {
 		handle_error("Invalid arguments provided to load_config.");
