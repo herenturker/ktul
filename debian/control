@@ -1,0 +1,17 @@
+Source: ktul
+Section: devel
+Priority: optional
+Maintainer: Habil Eren Türker <habilerenturker@hotmail.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Homepage: https://github.com/herenturker/ktul
+Rules-Requires-Root: no
+
+Package: ktul
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, git
+Description: fast CLI tool to automate Linux kernel patch validation and submission
+ ktul is a lightweight, zero-dependency C utility that automates running
+ checkpatch.pl with strict rules, discovering maintainers and mailing lists
+ via get_maintainer.pl, and generating ready-to-run git send-email commands
+ for Linux kernel development.

@@ -1,0 +1,14 @@
+Package: ktul
+Version: 0.2.1-1
+Architecture: amd64
+Maintainer: Habil Eren Türker <habilerenturker@hotmail.com>
+Installed-Size: 48
+Depends: libc6 (>= 2.38), git
+Section: devel
+Priority: optional
+Homepage: https://github.com/herenturker/ktul
+Description: fast CLI tool to automate Linux kernel patch validation and submission
+ ktul is a lightweight, zero-dependency C utility that automates running
+ checkpatch.pl with strict rules, discovering maintainers and mailing lists
+ via get_maintainer.pl, and generating ready-to-run git send-email commands
+ for Linux kernel development.
