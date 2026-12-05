@@ -29,6 +29,7 @@ PATCH_DIR=./patches
 CHECKPATCH_PATH=./scripts/checkpatch.pl
 MAINTAINER_PATH=./scripts/get_maintainer.pl
 DEFAULT_TEXT_EDITOR=nano
+DEFAULT_VIRTUAL_TESTER=qemu-system-x86_64
 ```
 
 ## Usage
