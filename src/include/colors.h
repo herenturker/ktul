@@ -37,7 +37,7 @@
 
 static inline const char *color_pick(int fd, const char *ansi_code)
 {
-    return isatty(fd) ? ansi_code : "";
+	return isatty(fd) ? ansi_code : "";
 }
 
 #endif /* COLORS_H */

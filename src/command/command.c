@@ -10,6 +10,7 @@
 #include "../handle/handle.h"
 #include "../config/config.h"
 #include "../include/utils.h"
+
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -18,360 +19,418 @@
 const char *command_git = "git send-email \\\n";
 
 const char *default_virtual_configuration =
-    "qemu-system-x86_64 \n"
-    "-machine q35,accel=kvm \n"
-    "-cpu host \n"
-    "-smp 4 \n"
-    "-m 4G \n"
-    "-kernel arch/x86/boot/bzImage \n"
-    "-initrd initramfs.cpio.gz \n"
-    "-append \"console=ttyS0 nokaslr panic=-1 oops=panic\" \n"
-    "-nographic \n"
-    "-no-reboot \n"
-    "-snapshot \n"
-    "-device virtio-rng-pci";
+	"qemu-system-x86_64\n"
+	"-machine q35,accel=kvm\n"
+	"-cpu host\n"
+	"-smp 4\n"
+	"-m 4G\n"
+	"-kernel arch/x86/boot/bzImage\n"
+	"-initrd initramfs.cpio.gz\n"
+	"-append \"console=ttyS0 nokaslr panic=-1 oops=panic\"\n"
+	"-nographic\n"
+	"-no-reboot\n"
+	"-snapshot\n"
+	"-device virtio-rng-pci";
 
 const char *virtual_testing_flags =
-    "-machine q35,accel=kvm \n"
-    "-cpu host \n"
-    "-initrd initramfs.cpio.gz \n"
-    "-append \"console=ttyS0 nokaslr panic=-1 oops=panic\" \n"
-    "-nographic \n"
-    "-no-reboot \n"
-    "-snapshot \n"
-    "-device virtio-rng-pci";
+	"-machine q35,accel=kvm\n"
+	"-cpu host\n"
+	"-initrd initramfs.cpio.gz\n"
+	"-append \"console=ttyS0 nokaslr panic=-1 oops=panic\"\n"
+	"-nographic\n"
+	"-no-reboot\n"
+	"-snapshot\n"
+	"-device virtio-rng-pci";
 
-struct cmd_flag
-{
-    uint32_t bit;
-    const char *str;
+struct cmd_flag {
+	uint32_t bit;
+	const char *str;
 };
 
 static const struct cmd_flag send_flags[] = {
-    {FLAG_ANNOTATE, "--annotate \\\n"},
-    {FLAG_DRY_RUN, "--dry-run \\\n"},
-    {FLAG_CONFIRM, "--confirm=always \\\n"}};
+	{ FLAG_ANNOTATE, "--annotate \\\n" },
+	{ FLAG_DRY_RUN, "--dry-run \\\n" },
+	{ FLAG_CONFIRM, "--confirm=always \\\n" }
+};
 
-#define NUM_SEND_FLAGS (sizeof(send_flags) / sizeof(send_flags[0]))
+#define NUM_SEND_FLAGS (ARRAY_SIZE(send_flags))
 
-static char *build_script_command(const char *config_path, const char *filepath, const char *key, const char *extra_args)
+static char *build_script_command(const char *config_path, const char *filepath,
+				  const char *key, const char *extra_args)
 {
-    if (filepath == NULL || config_path == NULL)
-    {
-        handle_error("Invalid argument provided.");
-        return NULL;
-    }
+	if (filepath == NULL || config_path == NULL) {
+		handle_error("Invalid argument provided.");
+		return NULL;
+	}
 
-    FILE *file = fopen(filepath, "r");
-    if (file == NULL)
-    {
-        handle_error("Failed to open patch file for reading.");
-        return NULL;
-    }
-    fclose(file);
+	FILE *file = fopen(filepath, "r");
 
-    FILE *script_file = fopen(config_path, "r");
-    if (script_file == NULL)
-    {
-        handle_error("Cannot open .ktulconfig file.");
-        return NULL;
-    }
+	if (file == NULL) {
+		handle_error("Failed to open patch file for reading.");
+		return NULL;
+	}
+	fclose(file);
 
-    char line[LINE_BUF_SIZE];
-    char *script_file_path = NULL;
-    size_t key_len = strlen(key);
+	FILE *script_file = fopen(config_path, "r");
 
-    while (fgets(line, sizeof(line), script_file))
-    {
-        trim(line);
-        if (strncmp(line, key, key_len) == 0)
-        {
-            free(script_file_path);
-            script_file_path = strdup(line + key_len);
-            break;
-        }
-    }
+	if (script_file == NULL) {
+		handle_error("Cannot open .ktulconfig file.");
+		return NULL;
+	}
 
-    fclose(script_file);
+	char line[LINE_BUF_SIZE];
+	char *script_file_path = NULL;
+	size_t key_len = strlen(key);
 
-    if (script_file_path == NULL)
-    {
-        handle_error("Script path not found in .ktulconfig.");
-        return NULL;
-    }
+	while (fgets(line, sizeof(line), script_file)) {
+		trim(line);
+		if (strncmp(line, key, key_len) == 0) {
+			free(script_file_path);
+			script_file_path = strdup(line + key_len);
+			break;
+		}
+	}
 
-    size_t script_len = strlen(script_file_path);
-    size_t filepath_len = strlen(filepath);
-    size_t extra_args_len = (extra_args && extra_args[0] != '\0') ? strlen(extra_args) : 0;
-    size_t command_len = script_len + filepath_len + extra_args_len + (extra_args_len > 0 ? 3 : 2);
-    char *command = malloc(command_len);
-    if (command == NULL)
-    {
-        free(script_file_path);
-        handle_error("Failed to allocate memory for command.");
-        return NULL;
-    }
+	fclose(script_file);
 
-    char *cursor = command;
-    memcpy(cursor, script_file_path, script_len);
-    cursor += script_len;
-    *cursor++ = ' ';
-    if (extra_args_len > 0)
-    {
-        memcpy(cursor, extra_args, extra_args_len);
-        cursor += extra_args_len;
-        *cursor++ = ' ';
-    }
-    memcpy(cursor, filepath, filepath_len);
-    cursor += filepath_len;
-    *cursor = '\0';
+	if (script_file_path == NULL) {
+		handle_error("Script path not found in .ktulconfig.");
+		return NULL;
+	}
 
-    free(script_file_path);
-    trim(command);
-    return command;
+	size_t script_len = strlen(script_file_path);
+	size_t filepath_len = strlen(filepath);
+	size_t extra_args_len =
+		(extra_args && extra_args[0] != '\0') ? strlen(extra_args) : 0;
+	size_t command_len = script_len + filepath_len + extra_args_len +
+			     (extra_args_len > 0 ? 3 : 2);
+	char *command = malloc(command_len);
+
+	if (command == NULL) {
+		free(script_file_path);
+		handle_error("Failed to allocate memory for command.");
+		return NULL;
+	}
+
+	char *cursor = command;
+
+	memcpy(cursor, script_file_path, script_len);
+	cursor += script_len;
+	*cursor++ = ' ';
+	if (extra_args_len > 0) {
+		memcpy(cursor, extra_args, extra_args_len);
+		cursor += extra_args_len;
+		*cursor++ = ' ';
+	}
+	memcpy(cursor, filepath, filepath_len);
+	cursor += filepath_len;
+	*cursor = '\0';
+
+	free(script_file_path);
+	trim(command);
+	return command;
 }
 
-char *create_email_send_command(const char *email_list, const char *file, uint32_t flags)
+char *create_email_send_command(const char *email_list, const char *file,
+				uint32_t flags)
 {
-    if (!email_list || !file)
-    {
-        handle_error("Invalid arguments provided to create_email_send_command.");
-        return NULL;
-    }
+	if (!email_list || !file) {
+		handle_error(
+			"Invalid arguments provided to create_email_send_command.");
+		return NULL;
+	}
 
-    size_t total_len = strlen(command_git) + strlen(email_list) + strlen(file) + 1;
+	size_t total_len =
+		strlen(command_git) + strlen(email_list) + strlen(file) + 1;
 
-    for (size_t i = 0; i < NUM_SEND_FLAGS; i++)
-    {
-        if (flags & send_flags[i].bit)
-            total_len += strlen(send_flags[i].str);
-    }
+	for (size_t i = 0; i < NUM_SEND_FLAGS; i++) {
+		if (flags & send_flags[i].bit)
+			total_len += strlen(send_flags[i].str);
+	}
 
-    char *full_command = malloc(total_len);
-    if (!full_command)
-    {
-        handle_error("Failed to allocate memory for full command.");
-        return NULL;
-    }
+	char *full_command = malloc(total_len);
 
-    char *cursor = full_command;
-    size_t part_len = strlen(command_git);
-    memcpy(cursor, command_git, part_len);
-    cursor += part_len;
-    for (size_t i = 0; i < NUM_SEND_FLAGS; i++)
-    {
-        if (flags & send_flags[i].bit)
-        {
-            part_len = strlen(send_flags[i].str);
-            memcpy(cursor, send_flags[i].str, part_len);
-            cursor += part_len;
-        }
-    }
+	if (!full_command) {
+		handle_error("Failed to allocate memory for full command.");
+		return NULL;
+	}
 
-    part_len = strlen(email_list);
-    memcpy(cursor, email_list, part_len);
-    cursor += part_len;
-    part_len = strlen(file);
-    memcpy(cursor, file, part_len);
-    cursor += part_len;
-    *cursor = '\0';
+	char *cursor = full_command;
+	size_t part_len = strlen(command_git);
 
-    return full_command;
+	memcpy(cursor, command_git, part_len);
+	cursor += part_len;
+	for (size_t i = 0; i < NUM_SEND_FLAGS; i++) {
+		if (flags & send_flags[i].bit) {
+			part_len = strlen(send_flags[i].str);
+			memcpy(cursor, send_flags[i].str, part_len);
+			cursor += part_len;
+		}
+	}
+
+	part_len = strlen(email_list);
+	memcpy(cursor, email_list, part_len);
+	cursor += part_len;
+	part_len = strlen(file);
+	memcpy(cursor, file, part_len);
+	cursor += part_len;
+	*cursor = '\0';
+
+	return full_command;
 }
 
-char *get_recipients_command(const char *config_path, const char *filepath, uint32_t flags)
+char *get_recipients_command(const char *config_path, const char *filepath,
+			     uint32_t flags)
 {
-    if (!(flags & FLAG_GET_RECIPIENTS))
-        return NULL;
+	if (!(flags & FLAG_GET_RECIPIENTS))
+		return NULL;
 
-    return build_script_command(config_path, filepath, "MAINTAINER_PATH=", NULL);
+	return build_script_command(config_path, filepath,
+				    "MAINTAINER_PATH=", NULL);
 }
 
-char *check_patch_command(const char *config_path, const char *filepath, uint32_t flags)
+char *check_patch_command(const char *config_path, const char *filepath,
+			  uint32_t flags)
 {
-    if (!(flags & FLAG_CHECKPATCH))
-        return NULL;
+	if (!(flags & FLAG_CHECKPATCH))
+		return NULL;
 
-    return build_script_command(config_path, filepath, "CHECKPATCH_PATH=", "--strict --codespell --subjective");
+	return build_script_command(config_path, filepath, "CHECKPATCH_PATH=",
+				    "--strict --codespell --subjective");
 }
 int run_virtual_testing_command(const char *config_path, uint32_t flags)
 {
-    if (!(flags & FLAG_VIRTUAL_TESTING))
-        return 0;
+	if (!(flags & FLAG_VIRTUAL_TESTING))
+		return 0;
 
-    if (config_path == NULL)
-    {
-        handle_error("Invalid config path provided for virtual testing.");
-        return -1;
-    }
+	if (config_path == NULL) {
+		handle_error(
+			"Invalid config path provided for virtual testing.");
+		return -1;
+	}
 
-    int status = -1;
-    char *virtual_config_status = NULL;
-    char *proceed = NULL;
-    char *script_file_path = NULL;
-    char *custom_virtual_configuration = NULL;
-    char *filepath = NULL;
-    char *memory_size = NULL;
-    char *cpu_count = NULL;
-    char *ans = NULL;
+	int status = -1;
+	char *virtual_config_status = NULL;
+	char *proceed = NULL;
+	char *script_file_path = NULL;
+	char *custom_virtual_configuration = NULL;
+	char *filepath = NULL;
+	char *memory_size = NULL;
+	char *cpu_count = NULL;
+	char *ans = NULL;
 
-    virtual_config_status = handle_question("Do you want to run virtual testing with DEFAULT CONFIG? (y/n): ");
-    if (virtual_config_status == NULL)
-    {
-        handle_error("Failed to get user input for virtual testing.");
-        goto cleanup;
-    }
+	virtual_config_status = handle_question(
+		"Do you want to run virtual testing with DEFAULT CONFIG? (y/n): ");
+	if (virtual_config_status == NULL) {
+		handle_error("Failed to get user input for virtual testing.");
+		goto cleanup;
+	}
 
-    if (strcmp(virtual_config_status, "y\n") == 0 || strcmp(virtual_config_status, "Y\n") == 0)
-    {
-        handle_info("Virtual testing with DEFAULT CONFIG.");
-        handle_info("Default virtual testing configuration:");
-        fprintf(stdout, "%s\n", default_virtual_configuration);
+	if (strcmp(virtual_config_status, "y\n") == 0 ||
+	    strcmp(virtual_config_status, "Y\n") == 0) {
+		handle_info("Virtual testing with DEFAULT CONFIG.");
+		handle_info("Default virtual testing configuration:");
+		fprintf(stdout, "%s\n", default_virtual_configuration);
 
-        proceed = handle_question("Do you want to proceed with this configuration? (Press Enter to continue or Ctrl+C to cancel): ");
-        if (proceed == NULL)
-        {
-            handle_error("Failed to get user input for proceeding with default virtual configuration.");
-            goto cleanup;
-        }
+		proceed = handle_question(
+			"Do you want to proceed with this configuration? (Press Enter to continue or Ctrl+C to cancel): ");
+		if (proceed == NULL) {
+			handle_error(
+				"Failed to get user input for proceeding with default virtual configuration.");
+			goto cleanup;
+		}
 
-        if (run_command_with_pid(default_virtual_configuration, NULL) != 0)
-        {
-            handle_error("Virtual testing command failed.");
-            goto cleanup;
-        }
+		if (run_command_with_pid(default_virtual_configuration, NULL) !=
+		    0) {
+			handle_error("Virtual testing command failed.");
+			goto cleanup;
+		}
 
-        handle_success("Virtual testing completed successfully!");
-        status = 0;
-        goto cleanup;
-    }
-    else if (strcmp(virtual_config_status, "n\n") == 0 || strcmp(virtual_config_status, "N\n") == 0)
-    {
-        handle_info("Virtual testing with CUSTOM CONFIG.");
-    }
-    else
-    {
-        handle_error("Invalid input for virtual testing configuration choice.");
-        goto cleanup;
-    }
+		handle_success("Virtual testing completed successfully!");
+		status = 0;
+		goto cleanup;
+	} else if (strcmp(virtual_config_status, "n\n") == 0 ||
+		   strcmp(virtual_config_status, "N\n") == 0) {
+		handle_info("Virtual testing with CUSTOM CONFIG.");
+	} else {
+		handle_error(
+			"Invalid input for virtual testing configuration choice.");
+		goto cleanup;
+	}
 
-    FILE *script_file = fopen(config_path, "r");
-    if (script_file == NULL)
-    {
-        handle_error("Cannot open .ktulconfig file.");
-        goto cleanup;
-    }
+	FILE *script_file = fopen(config_path, "r");
 
-    char line[LINE_BUF_SIZE];
-    while (fgets(line, sizeof(line), script_file))
-    {
-        trim(line);
-        if (strncmp(line, "DEFAULT_VIRTUAL_TESTER=", 23) == 0)
-        {
-            free(script_file_path);
-            script_file_path = strdup(line + 23);
-            if (script_file_path)
-                trim(script_file_path);
-            break;
-        }
-    }
-    fclose(script_file);
+	if (script_file == NULL) {
+		handle_error("Cannot open .ktulconfig file.");
+		goto cleanup;
+	}
 
-    if (script_file_path == NULL)
-    {
-        handle_error("DEFAULT_VIRTUAL_TESTER not found in .ktulconfig.");
-        goto cleanup;
-    }
+	char line[LINE_BUF_SIZE];
 
-    filepath = handle_question("Running virtual testing for the kernel image: ");
-    if (filepath == NULL)
-    {
-        handle_error("Invalid kernel image path provided.");
-        goto cleanup;
-    }
-    trim(filepath);
-    if (strlen(filepath) == 0)
-    {
-        handle_error("Invalid kernel image path provided.");
-        goto cleanup;
-    }
+	while (fgets(line, sizeof(line), script_file)) {
+		trim(line);
+		if (strncmp(line, "DEFAULT_VIRTUAL_TESTER=", 23) == 0) {
+			free(script_file_path);
+			script_file_path = strdup(line + 23);
+			if (script_file_path)
+				trim(script_file_path);
+			break;
+		}
+	}
+	fclose(script_file);
 
-    memory_size = handle_question("Enter memory size for the virtual machine (e.g., 512M, 1G): ");
-    if (memory_size == NULL)
-    {
-        handle_error("Invalid memory size provided.");
-        goto cleanup;
-    }
-    trim(memory_size);
-    size_t mem_len = strlen(memory_size);
-    if (mem_len < 2 || (memory_size[mem_len - 1] != 'M' && memory_size[mem_len - 1] != 'G'))
-    {
-        handle_error("Memory size must end with 'M' or 'G' (e.g., 512M, 1G).");
-        goto cleanup;
-    }
+	if (script_file_path == NULL) {
+		handle_error(
+			"DEFAULT_VIRTUAL_TESTER not found in .ktulconfig.");
+		goto cleanup;
+	}
 
-    cpu_count = handle_question("Enter number of CPUs for the virtual machine: ");
-    if (cpu_count == NULL)
-    {
-        handle_error("Invalid CPU count provided.");
-        goto cleanup;
-    }
-    trim(cpu_count);
-    if (atoi(cpu_count) <= 0)
-    {
-        handle_error("CPU count must be a positive integer.");
-        goto cleanup;
-    }
+	filepath = handle_question(
+		"Running virtual testing for the kernel image: ");
+	if (filepath == NULL) {
+		handle_error("Invalid kernel image path provided.");
+		goto cleanup;
+	}
+	trim(filepath);
+	if (strlen(filepath) == 0) {
+		handle_error("Invalid kernel image path provided.");
+		goto cleanup;
+	}
 
-    size_t cmd_len = strlen(script_file_path) + strlen(filepath) + strlen(memory_size) + strlen(cpu_count) + strlen(virtual_testing_flags) + 64;
+	memory_size = handle_question(
+		"Enter memory size for the virtual machine (e.g., 512M, 1G): ");
+	if (memory_size == NULL) {
+		handle_error("Invalid memory size provided.");
+		goto cleanup;
+	}
+	trim(memory_size);
+	size_t mem_len = strlen(memory_size);
 
-    custom_virtual_configuration = malloc(cmd_len);
-    if (custom_virtual_configuration == NULL)
-    {
-        handle_error("Failed to allocate memory for custom virtual configuration.");
-        goto cleanup;
-    }
+	if (mem_len < 2 || (memory_size[mem_len - 1] != 'M' &&
+			    memory_size[mem_len - 1] != 'G')) {
+		handle_error(
+			"Memory size must end with 'M' or 'G' (e.g., 512M, 1G).");
+		goto cleanup;
+	}
 
-    char *cursor = custom_virtual_configuration;
-    const char *parts[] = {script_file_path, " -kernel ", filepath, " -m ", memory_size,
-                           " -smp ", cpu_count, " ", virtual_testing_flags};
-    for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); ++i)
-    {
-        size_t part_len = strlen(parts[i]);
-        memcpy(cursor, parts[i], part_len);
-        cursor += part_len;
-    }
-    *cursor = '\0';
+	cpu_count = handle_question(
+		"Enter number of CPUs for the virtual machine: ");
+	if (cpu_count == NULL) {
+		handle_error("Invalid CPU count provided.");
+		goto cleanup;
+	}
+	trim(cpu_count);
+	if (atoi(cpu_count) <= 0) {
+		handle_error("CPU count must be a positive integer.");
+		goto cleanup;
+	}
 
-    handle_info("Custom virtual testing configuration:");
-    fprintf(stdout, "%s\n", custom_virtual_configuration);
+	size_t cmd_len = strlen(script_file_path) + strlen(filepath) +
+			 strlen(memory_size) + strlen(cpu_count) +
+			 strlen(virtual_testing_flags) + 64;
 
-    ans = handle_question("Do you want to proceed with this custom configuration? (Press Enter to continue or Ctrl+C to cancel): ");
-    if (ans == NULL)
-    {
-        handle_error("Failed to get user input for proceeding with custom virtual configuration.");
-        goto cleanup;
-    }
+	custom_virtual_configuration = malloc(cmd_len);
+	if (custom_virtual_configuration == NULL) {
+		handle_error(
+			"Failed to allocate memory for custom virtual configuration.");
+		goto cleanup;
+	}
 
-    int ret = run_command_with_pid(custom_virtual_configuration, NULL);
-    if (ret != 0)
-    {
-        handle_error("Virtual testing command failed.");
-        status = ret;
-        goto cleanup;
-    }
+	char *cursor = custom_virtual_configuration;
+	const char *parts[] = {
+		script_file_path, " -kernel ", filepath,
+		" -m ",		  memory_size, " -smp ",
+		cpu_count,	  " ",	       virtual_testing_flags
+	};
+	for (size_t i = 0; i < ARRAY_SIZE(parts); ++i) {
+		size_t part_len = strlen(parts[i]);
 
-    handle_success("Virtual testing completed successfully!");
-    status = 0;
+		memcpy(cursor, parts[i], part_len);
+		cursor += part_len;
+	}
+	*cursor = '\0';
+
+	handle_info("Custom virtual testing configuration:");
+	fprintf(stdout, "%s\n", custom_virtual_configuration);
+
+	ans = handle_question(
+		"Do you want to proceed with this custom configuration? (Press Enter to continue or Ctrl+C to cancel): ");
+	if (ans == NULL) {
+		handle_error(
+			"Failed to get user input for proceeding with custom virtual configuration.");
+		goto cleanup;
+	}
+
+	int ret = run_command_with_pid(custom_virtual_configuration, NULL);
+
+	if (ret != 0) {
+		handle_error("Virtual testing command failed.");
+		status = ret;
+		goto cleanup;
+	}
+
+	handle_success("Virtual testing completed successfully!");
+	status = 0;
 
 cleanup:
-    free(virtual_config_status);
-    free(proceed);
-    free(script_file_path);
-    free(custom_virtual_configuration);
-    free(filepath);
-    free(memory_size);
-    free(cpu_count);
-    free(ans);
-    return status;
+	free(virtual_config_status);
+	free(proceed);
+	free(script_file_path);
+	free(custom_virtual_configuration);
+	free(filepath);
+	free(memory_size);
+	free(cpu_count);
+	free(ans);
+	return status;
+}
+
+int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts)
+{
+	if (config_path == NULL || opts == NULL) {
+		handle_error(
+			"Invalid arguments provided to run_deb_pkg_management_command.");
+		return -1;
+	}
+
+	if (opts->flags & FLAG_DEP3) {
+		char *dep3_cmd =
+			NULL; // Placeholder for the actual command construction logic
+		if (dep3_cmd != NULL) {
+			int ret = run_command_with_pid(dep3_cmd, NULL);
+			free(dep3_cmd);
+			if (ret != 0) {
+				handle_error("Failed to run dep3 command.");
+				return ret;
+			}
+		}
+	}
+
+	if (opts->flags & FLAG_BUG) {
+		char *bug_cmd =
+			NULL; // Placeholder for the actual command construction logic
+		if (bug_cmd != NULL) {
+			int ret = run_command_with_pid(bug_cmd, NULL);
+			free(bug_cmd);
+			if (ret != 0) {
+				handle_error("Failed to run bug command.");
+				return ret;
+			}
+		}
+	}
+
+	if (opts->flags & FLAG_CVE_CHECK) {
+		char *cve_cmd =
+			NULL; // Placeholder for the actual command construction logic
+		if (cve_cmd != NULL) {
+			int ret = run_command_with_pid(cve_cmd, NULL);
+			free(cve_cmd);
+			if (ret != 0) {
+				handle_error(
+					"Failed to run CVE check command.");
+				return ret;
+			}
+		}
+	}
+
+	return 0;
 }
