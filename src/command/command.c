@@ -392,45 +392,56 @@ int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts)
 		return -1;
 	}
 
-	if (opts->flags & FLAG_DEP3) {
-		char *dep3_cmd =
-			NULL; // Placeholder for the actual command construction logic
-		if (dep3_cmd != NULL) {
-			int ret = run_command_with_pid(dep3_cmd, NULL);
-			free(dep3_cmd);
-			if (ret != 0) {
-				handle_error("Failed to run dep3 command.");
-				return ret;
-			}
-		}
-	}
-
-	if (opts->flags & FLAG_BUG) {
-		char *bug_cmd =
-			NULL; // Placeholder for the actual command construction logic
-		if (bug_cmd != NULL) {
-			int ret = run_command_with_pid(bug_cmd, NULL);
-			free(bug_cmd);
-			if (ret != 0) {
-				handle_error("Failed to run bug command.");
-				return ret;
-			}
+	if (opts->flags & FLAG_DEP3 || opts->flags & FLAG_BUG) {
+		int ret = apply_dep3_header(
+			opts->output_path, opts->dep3_origin, opts->debian_bug);
+		if (ret != 0) {
+			handle_error("Failed to run dep3 command.");
+			return ret;
 		}
 	}
 
 	if (opts->flags & FLAG_CVE_CHECK) {
-		char *cve_cmd =
-			NULL; // Placeholder for the actual command construction logic
-		if (cve_cmd != NULL) {
-			int ret = run_command_with_pid(cve_cmd, NULL);
-			free(cve_cmd);
-			if (ret != 0) {
-				handle_error(
-					"Failed to run CVE check command.");
-				return ret;
-			}
+		int ret = check_debian_cve(opts->cve_id);
+		if (ret != 0) {
+			handle_error("Failed to run cve-check command.");
+			return ret;
+		}
+	}
+
+	if (opts->flags & FLAG_QUILT_IMPORT) {
+		int ret = import_patch_to_quilt(opts->output_path);
+		if (ret != 0) {
+			handle_error("Failed to run quilt-import command.");
+			return ret;
+		}
+	}
+
+	if (opts->flags & FLAG_CHANGELOG) {
+		int ret = update_debian_changelog(opts->output_path,
+						  opts->debian_bug);
+		if (ret != 0) {
+			handle_error("Failed to run changelog command.");
+			return ret;
 		}
 	}
 
 	return 0;
+}
+
+int apply_dep3_header(const char *patch_path, const char *origin_arg,
+		      const char *bug_no)
+{
+}
+
+int import_patch_to_quilt(const char *patch_path)
+{
+}
+
+int update_debian_changelog(const char *patch_path, const char *bug_no)
+{
+}
+
+int check_debian_cve(const char *cve_id)
+{
 }
