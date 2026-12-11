@@ -50,6 +50,15 @@ ktul [OPTIONS] <patch-file>...
 | `-c` | `--confirm` | Add `--confirm=always` to `git send-email` |
 | `-p` | `--checkpatch` | Run `checkpatch.pl` with strict rules |
 | `-r` | `--get-recipients` | Run `get_maintainer.pl` and generate `git send-email` command |
+| `-D` | `--dep3 <commit-url>` | Prepend standard Debian DEP-3 metadata headers to the patch file |
+| `-b` | `--bug <bug-no>` | Associate a Debian BTS bug number (`Bug-Debian:` / `Closes:`) |
+| `-q` | `--quilt-import` | Import patch into `debian/patches/bugfix/all/`, update `series`, and run `quilt push` |
+| `-C` | `--changelog` | Append patch summary (and bug reference) to `debian/changelog` via `dch` |
+| `-S` | `--cve-check <CVE-ID>` | Query Debian Security Tracker for `linux` source package status across releases |
+| `-Q` | `--quiet` | Suppress informational messages and display only errors or requested output |
+| `-f` | `--config <file>` | Specify a custom configuration file path |
+| `-o` | `--output <file>` | Write generated command output to the specified file |
+| `-V` | `--verbose` | Enable verbose output for debugging |
 | `-v` | `--version` | Display the version of ktul |
 | `-t` | `--test` | Run virtual testing |
 | `-h` | `--help` | Display help message and exit |

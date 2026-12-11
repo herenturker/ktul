@@ -38,7 +38,7 @@ static void print_usage(void)
 	       "  -q, --quilt-import      Add --quilt-import flag\n"
 	       "  -C, --changelog         Add --changelog flag\n"
 	       "  -S, --cve-check <CVE-ID> Add --cve-check flag\n"
-	       "  -Q, --quiet             Add --quiet flagl\n"
+	       "  -Q, --quiet             Add --quiet flag\n"
 	       "  -f, --config <file>     Specify a custom config file path\n"
 	       "  -o, --output <file>     Specify an output file for the command\n"
 	       "  -V, --verbose           Enable verbose output for debugging\n"
@@ -78,7 +78,7 @@ int main(int argc, char *argv[])
 		{ 0, 0, 0, 0 }
 	};
 
-	while ((opt = getopt_long(argc, argv, "adncprhvtD:b:q:C:S:Qf:o:V",
+	while ((opt = getopt_long(argc, argv, "adncprhvtCD:b:q:S:Qf:o:V",
 				  long_options, NULL)) != -1) {
 		switch (opt) {
 		case 'a':
@@ -110,9 +110,11 @@ int main(int argc, char *argv[])
 			break;
 		case 'D':
 			flags |= FLAG_DEP3;
+			opts.dep3_origin = optarg;
 			break;
 		case 'b':
 			flags |= FLAG_BUG;
+			opts.debian_bug = optarg;
 			break;
 		case 'q':
 			flags |= FLAG_QUILT_IMPORT;
@@ -122,15 +124,15 @@ int main(int argc, char *argv[])
 			break;
 		case 'S':
 			flags |= FLAG_CVE_CHECK;
-			break;
-		case 'Q':
-			flags |= FLAG_QUIET;
+			opts.cve_id = optarg;
 			break;
 		case 'f':
 			flags |= FLAG_CONFIG;
+			opts.config_path = optarg;
 			break;
 		case 'o':
 			flags |= FLAG_OUTPUT;
+			opts.output_path = optarg;
 			break;
 		case 'V':
 			flags |= FLAG_VERBOSE;
@@ -142,7 +144,7 @@ int main(int argc, char *argv[])
 	}
 
 	if (optind >= argc && !(flags & FLAG_HELP) && !(flags & FLAG_VERSION) &&
-	    !(flags & FLAG_VIRTUAL_TESTING)) {
+	    !(flags & FLAG_VIRTUAL_TESTING) && !(flags & FLAG_CVE_CHECK)) {
 		handle_error(
 			"Patch file missing. Use -h or --help for usage information.");
 	}
@@ -260,10 +262,9 @@ int main(int argc, char *argv[])
 	if (flags & FLAG_DEP3 || flags & FLAG_BUG ||
 	    flags & FLAG_QUILT_IMPORT || flags & FLAG_CHANGELOG ||
 	    flags & FLAG_CVE_CHECK) {
-		handle_warning(
-			"Debian packaging management flags are not yet implemented.");
-
-		run_deb_pkg_management_command(config_path, &opts);
+		opts.flags = flags;
+		run_deb_pkg_management_command(config_path, &opts, patch_files,
+					       patch_count);
 	}
 
 	if (flags & FLAG_CONFIG || flags & FLAG_OUTPUT ||

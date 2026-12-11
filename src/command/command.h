@@ -59,7 +59,8 @@ char *check_patch_command(const char *config_path, const char *filepath,
 int run_virtual_testing_command(const char *config_path, uint32_t flags);
 
 /* Debian packaging management commands */
-int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts);
+int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts,
+				   char **patch_files, int patch_count);
 
 int apply_dep3_header(const char *patch_path, const char *origin_arg,
 		      const char *bug_no);

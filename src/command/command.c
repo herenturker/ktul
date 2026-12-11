@@ -15,6 +15,11 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <errno.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
 
 const char *command_git = "git send-email \\\n";
 
@@ -384,21 +389,15 @@ cleanup:
 	return status;
 }
 
-int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts)
+int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts,
+				   char **patch_files, int patch_count)
 {
-	if (config_path == NULL || opts == NULL) {
+	(void)config_path;
+
+	if (opts == NULL) {
 		handle_error(
 			"Invalid arguments provided to run_deb_pkg_management_command.");
 		return -1;
-	}
-
-	if (opts->flags & FLAG_DEP3 || opts->flags & FLAG_BUG) {
-		int ret = apply_dep3_header(
-			opts->output_path, opts->dep3_origin, opts->debian_bug);
-		if (ret != 0) {
-			handle_error("Failed to run dep3 command.");
-			return ret;
-		}
 	}
 
 	if (opts->flags & FLAG_CVE_CHECK) {
@@ -409,20 +408,36 @@ int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts)
 		}
 	}
 
-	if (opts->flags & FLAG_QUILT_IMPORT) {
-		int ret = import_patch_to_quilt(opts->output_path);
-		if (ret != 0) {
-			handle_error("Failed to run quilt-import command.");
-			return ret;
-		}
-	}
+	for (int i = 0; i < patch_count; i++) {
+		const char *target_patch = patch_files[i];
 
-	if (opts->flags & FLAG_CHANGELOG) {
-		int ret = update_debian_changelog(opts->output_path,
-						  opts->debian_bug);
-		if (ret != 0) {
-			handle_error("Failed to run changelog command.");
-			return ret;
+		if (opts->flags & FLAG_DEP3) {
+			int ret = apply_dep3_header(target_patch,
+						    opts->dep3_origin,
+						    opts->debian_bug);
+			if (ret != 0) {
+				handle_error("Failed to run dep3 command.");
+				return ret;
+			}
+		}
+
+		if (opts->flags & FLAG_QUILT_IMPORT) {
+			int ret = import_patch_to_quilt(target_patch);
+			if (ret != 0) {
+				handle_error(
+					"Failed to run quilt-import command.");
+				return ret;
+			}
+		}
+
+		if (opts->flags & FLAG_CHANGELOG) {
+			int ret = update_debian_changelog(target_patch,
+							  opts->debian_bug);
+			if (ret != 0) {
+				handle_error(
+					"Failed to run changelog command.");
+				return ret;
+			}
 		}
 	}
 
@@ -432,16 +447,613 @@ int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts)
 int apply_dep3_header(const char *patch_path, const char *origin_arg,
 		      const char *bug_no)
 {
+	int status = -1;
+	FILE *in_file = NULL;
+	FILE *out_file = NULL;
+	char *patch_hash = NULL;
+	char *origin_url = NULL;
+	char *description = NULL;
+	char *author = NULL;
+	char *tmp_path = NULL;
+	char line[LINE_BUF_SIZE];
+	char date_buf[32];
+	time_t now;
+	struct tm *tm_info;
+
+	const char *from_hash_key = "From ";
+	const char *from_author_key = "From: ";
+	const char *subject_key = "Subject: ";
+	const char *bug_debian_key = "Bug-Debian: ";
+	const char *origin_key = "Origin: ";
+	const char *description_key = "Description: ";
+	const char *date_key = "Last-Update: ";
+	const char *forwarded_key = "Forwarded: ";
+	const char *author_key = "Author: ";
+
+	if (patch_path == NULL || patch_path[0] == '\0') {
+		handle_error(
+			"Invalid patch path provided to apply_dep3_header.");
+		return -1;
+	}
+
+	in_file = fopen(patch_path, "r");
+	if (in_file == NULL) {
+		handle_error("Failed to open patch file for reading.");
+		goto cleanup;
+	}
+
+	/* Extract commit hash, Author, and Subject from patch headers */
+	while (fgets(line, sizeof(line), in_file) != NULL) {
+		/* Empty line marks the end of email/patch headers */
+		if (line[0] == '\n' || line[0] == '\r')
+			break;
+
+		trim(line);
+
+		if (patch_hash == NULL &&
+		    strncmp(line, from_hash_key, strlen(from_hash_key)) == 0) {
+			char *hash_start = line + strlen(from_hash_key);
+			char *space = strchr(hash_start, ' ');
+
+			if (space != NULL)
+				*space = '\0';
+
+			patch_hash = strdup(hash_start);
+		} else if (author == NULL &&
+			   strncmp(line, from_author_key,
+				   strlen(from_author_key)) == 0) {
+			author = strdup(line + strlen(from_author_key));
+		} else if (description == NULL &&
+			   strncmp(line, subject_key, strlen(subject_key)) ==
+				   0) {
+			description = extract_clean_subject(
+				line + strlen(subject_key));
+		}
+	}
+
+	if (patch_hash == NULL &&
+	    (origin_arg == NULL || origin_arg[0] == '\0')) {
+		handle_error(
+			"Failed to extract patch hash and no origin URL provided.");
+		goto cleanup;
+	}
+
+	/* Origin URL düzeltmesi */
+	if (origin_arg != NULL && origin_arg[0] != '\0') {
+		size_t arg_len = strlen(origin_arg);
+
+		if (origin_arg[arg_len - 1] == '/' && patch_hash != NULL) {
+			size_t url_len = arg_len + strlen(patch_hash) + 1;
+
+			origin_url = malloc(url_len);
+			if (origin_url == NULL)
+				goto cleanup;
+			snprintf(origin_url, url_len, "%s%s", origin_arg,
+				 patch_hash);
+		} else {
+			origin_url = strdup(origin_arg);
+		}
+	} else {
+		const char *k_host = "git.kernel.org";
+		size_t url_len = strlen("https://") + strlen(k_host) +
+				 strlen("/linus/") + strlen(patch_hash) + 1;
+
+		origin_url = malloc(url_len);
+		if (origin_url == NULL)
+			goto cleanup;
+		snprintf(origin_url, url_len, "https://%s/linus/%s", k_host,
+			 patch_hash);
+	}
+
+	if (origin_url == NULL) {
+		handle_error("Failed to construct origin URL.");
+		goto cleanup;
+	}
+
+	/* Format current date (YYYY-MM-DD) for Last-Update */
+	now = time(NULL);
+	tm_info = localtime(&now);
+	if (tm_info == NULL ||
+	    strftime(date_buf, sizeof(date_buf), "%Y-%m-%d", tm_info) == 0) {
+		handle_error("Failed to format current date for DEP-3 header.");
+		goto cleanup;
+	}
+
+	/* Open temporary file for atomic replacement */
+	size_t tmp_len = strlen(patch_path) + strlen(".tmp") + 1;
+
+	tmp_path = malloc(tmp_len);
+	if (tmp_path == NULL) {
+		handle_error(
+			"Failed to allocate memory for temporary file path.");
+		goto cleanup;
+	}
+	snprintf(tmp_path, tmp_len, "%s.tmp", patch_path);
+
+	out_file = fopen(tmp_path, "w");
+	if (out_file == NULL) {
+		handle_error("Failed to open temporary file for writing.");
+		goto cleanup;
+	}
+
+	/* Write DEP-3 metadata block at the top */
+	if (description != NULL)
+		fprintf(out_file, "%s%s\n", description_key, description);
+	if (author != NULL)
+		fprintf(out_file, "%s%s\n", author_key, author);
+
+	fprintf(out_file, "%supstream, %s\n", origin_key, origin_url);
+
+	if (bug_no != NULL && bug_no[0] != '\0') {
+		if (strncmp(bug_no, "http", 4) == 0) {
+			fprintf(out_file, "%s%s\n", bug_debian_key, bug_no);
+		} else {
+			const char *b_host = "bugs.debian.org";
+
+			fprintf(out_file, "%shttps://%s/%s\n", bug_debian_key,
+				b_host, bug_no);
+		}
+	}
+
+	fprintf(out_file, "%snot-needed\n", forwarded_key);
+	fprintf(out_file, "%s%s\n\n", date_key, date_buf);
+
+	/* Copy original patch content below DEP-3 header */
+	rewind(in_file);
+	while (fgets(line, sizeof(line), in_file) != NULL) {
+		if (fputs(line, out_file) == EOF) {
+			handle_error("Failed while writing patch content.");
+			goto cleanup;
+		}
+	}
+
+	fclose(in_file);
+	in_file = NULL;
+
+	if (fclose(out_file) != 0) {
+		out_file = NULL;
+		handle_error("Failed to flush temporary patch file.");
+		goto cleanup;
+	}
+	out_file = NULL;
+
+	/* Atomically replace original patch file */
+	if (rename(tmp_path, patch_path) != 0) {
+		handle_error(
+			"Failed to replace original patch with DEP-3 version.");
+		goto cleanup;
+	}
+
+	handle_info("Successfully applied DEP-3 header to patch.");
+	status = 0;
+
+cleanup:
+	if (in_file != NULL)
+		fclose(in_file);
+	if (out_file != NULL)
+		fclose(out_file);
+	if (status != 0 && tmp_path != NULL)
+		remove(tmp_path);
+
+	free(patch_hash);
+	free(origin_url);
+	free(description);
+	free(author);
+	free(tmp_path);
+	return status;
 }
 
 int import_patch_to_quilt(const char *patch_path)
 {
+	int status = -1;
+	FILE *src_file = NULL;
+	FILE *dst_file = NULL;
+	FILE *series_file = NULL;
+	char *dest_path = NULL;
+	const char *patch_name = NULL;
+	const char *slash = NULL;
+	char buf[4096];
+	size_t bytes_read;
+
+	if (patch_path == NULL || patch_path[0] == '\0') {
+		handle_error(
+			"Invalid patch path provided to import_patch_to_quilt.");
+		return -1;
+	}
+
+	if (access("debian/patches/series", F_OK | W_OK) != 0) {
+		handle_error(
+			"Cannot access debian/patches/series (run from Debian package root).");
+		return -1;
+	}
+
+	/* Extract filename safely (handle both "foo.patch" and "/path/to/foo.patch") */
+	slash = strrchr(patch_path, '/');
+	patch_name = (slash != NULL) ? (slash + 1) : patch_path;
+
+	if (patch_name[0] == '\0') {
+		handle_error("Invalid patch filename.");
+		return -1;
+	}
+
+	/* Create target directories if they don't exist */
+	if (mkdir("debian/patches/bugfix", 0755) != 0 && errno != EEXIST) {
+		handle_error(
+			"Failed to create debian/patches/bugfix directory.");
+		return -1;
+	}
+	if (mkdir("debian/patches/bugfix/all", 0755) != 0 && errno != EEXIST) {
+		handle_error(
+			"Failed to create debian/patches/bugfix/all directory.");
+		return -1;
+	}
+
+	/* Build destination path: debian/patches/bugfix/all/<patch_name> */
+	size_t dest_len =
+		strlen("debian/patches/bugfix/all/") + strlen(patch_name) + 1;
+
+	dest_path = malloc(dest_len);
+	if (dest_path == NULL) {
+		handle_error("Failed to allocate memory for destination path.");
+		goto cleanup;
+	}
+	snprintf(dest_path, dest_len, "debian/patches/bugfix/all/%s",
+		 patch_name);
+
+	/* Copy patch file chunk by chunk */
+	src_file = fopen(patch_path, "rb");
+	if (src_file == NULL) {
+		handle_error("Failed to open source patch file.");
+		goto cleanup;
+	}
+
+	dst_file = fopen(dest_path, "wb");
+	if (dst_file == NULL) {
+		handle_error("Failed to create destination patch file.");
+		goto cleanup;
+	}
+
+	while ((bytes_read = fread(buf, 1, sizeof(buf), src_file)) > 0) {
+		if (fwrite(buf, 1, bytes_read, dst_file) != bytes_read) {
+			handle_error(
+				"Failed while writing destination patch file.");
+			goto cleanup;
+		}
+	}
+
+	if (ferror(src_file)) {
+		handle_error("Error occurred while reading source patch file.");
+		goto cleanup;
+	}
+
+	fclose(src_file);
+	src_file = NULL;
+	fclose(dst_file);
+	dst_file = NULL;
+
+	/* Append relative patch path to debian/patches/series */
+	series_file = fopen("debian/patches/series", "a");
+	if (series_file == NULL) {
+		handle_error(
+			"Failed to open debian/patches/series for appending.");
+		goto cleanup;
+	}
+
+	if (fprintf(series_file, "bugfix/all/%s\n", patch_name) < 0) {
+		handle_error("Failed to write entry to debian/patches/series.");
+		goto cleanup;
+	}
+
+	fclose(series_file);
+	series_file = NULL;
+
+	/* Test applying the patch with 'quilt push' */
+	handle_info("Testing patch application with 'quilt push'...");
+	if (run_quilt_push() != 0) {
+		handle_error(
+			"quilt push failed! There may be a patch conflict.");
+		goto cleanup;
+	}
+
+	handle_info("Patch successfully imported and applied via quilt.");
+	status = 0;
+
+cleanup:
+	if (src_file != NULL)
+		fclose(src_file);
+	if (dst_file != NULL)
+		fclose(dst_file);
+	if (series_file != NULL)
+		fclose(series_file);
+	free(dest_path);
+	return status;
 }
 
 int update_debian_changelog(const char *patch_path, const char *bug_no)
 {
+	int status = -1;
+	FILE *patch_file = NULL;
+	char *summary = NULL;
+	char *changelog_msg = NULL;
+	char line[LINE_BUF_SIZE];
+	const char *subject_key = "Subject: ";
+
+	if (patch_path == NULL || patch_path[0] == '\0') {
+		handle_error(
+			"Invalid patch path provided to update_debian_changelog.");
+		return -1;
+	}
+
+	if (access("debian/changelog", F_OK | W_OK) != 0) {
+		handle_error(
+			"Cannot access debian/changelog (run from Debian package root).");
+		return -1;
+	}
+
+	patch_file = fopen(patch_path, "r");
+	if (patch_file == NULL) {
+		handle_error(
+			"Failed to open patch file for changelog summary.");
+		goto cleanup;
+	}
+
+	while (fgets(line, sizeof(line), patch_file) != NULL) {
+		/* Stop when reaching the patch diff section */
+		if (strncmp(line, "---", 3) == 0)
+			break;
+
+		trim(line);
+		if (strncmp(line, subject_key, strlen(subject_key)) == 0) {
+			summary = extract_clean_subject(line +
+							strlen(subject_key));
+			break;
+		}
+		if (summary == NULL &&
+		    strncmp(line, "Description: ", strlen("Description: ")) ==
+			    0) {
+			summary = strdup(line + strlen("Description: "));
+			break;
+		}
+	}
+
+	fclose(patch_file);
+	patch_file = NULL;
+
+	if (summary == NULL || summary[0] == '\0') {
+		handle_error("Failed to extract Subject line from patch file.");
+		goto cleanup;
+	}
+
+	if (bug_no != NULL && bug_no[0] != '\0') {
+		size_t msg_len = strlen(summary) + strlen(bug_no) + 32;
+
+		changelog_msg = malloc(msg_len);
+		if (changelog_msg == NULL) {
+			handle_error(
+				"Failed to allocate memory for changelog entry.");
+			goto cleanup;
+		}
+		snprintf(changelog_msg, msg_len, "%s (Closes: #%s)", summary,
+			 bug_no);
+	} else {
+		changelog_msg = strdup(summary);
+		if (changelog_msg == NULL) {
+			handle_error("Failed to duplicate summary string.");
+			goto cleanup;
+		}
+	}
+
+	handle_info("Updating debian/changelog via dch...");
+	if (run_dch_append(changelog_msg) != 0) {
+		handle_error(
+			"dch command failed. Ensure 'devscripts' is installed.");
+		goto cleanup;
+	}
+
+	handle_info("Successfully updated debian/changelog.");
+	status = 0;
+
+cleanup:
+	if (patch_file != NULL)
+		fclose(patch_file);
+	free(summary);
+	free(changelog_msg);
+	return status;
 }
 
 int check_debian_cve(const char *cve_id)
 {
+	int status = -1;
+	int pipefd[2];
+	pid_t pid;
+	FILE *stream = NULL;
+	char *url = NULL;
+	char *html = NULL;
+	size_t html_len = 0;
+	size_t html_cap = 0;
+	char buf[4096];
+	size_t bytes_read;
+	int found_any = 0;
+
+	if (cve_id == NULL || strncmp(cve_id, "CVE-", 4) != 0) {
+		handle_error(
+			"Invalid CVE ID format (expected CVE-YYYY-NNNNN).");
+		return -1;
+	}
+
+	/* Construct tracker URL safely without literal string truncation */
+	const char *host = "security-tracker.debian.org";
+	size_t url_len = strlen("https://") + strlen(host) +
+			 strlen("/tracker/") + strlen(cve_id) + 1;
+
+	url = malloc(url_len);
+	if (url == NULL) {
+		handle_error("Failed to allocate memory for tracker URL.");
+		return -1;
+	}
+	snprintf(url, url_len, "https://%s/tracker/%s", host, cve_id);
+
+	if (pipe(pipefd) == -1) {
+		handle_error("Failed to create pipe for curl.");
+		free(url);
+		return -1;
+	}
+
+	pid = fork();
+	if (pid < 0) {
+		handle_error("Failed to fork process for CVE check.");
+		close(pipefd[0]);
+		close(pipefd[1]);
+		free(url);
+		return -1;
+	}
+
+	if (pid == 0) {
+		close(pipefd[0]);
+		if (dup2(pipefd[1], STDOUT_FILENO) == -1)
+			_exit(EXIT_FAILURE);
+		close(pipefd[1]);
+
+		char *args[] = { "curl", "-sS", "--fail", url, NULL };
+
+		execvp("curl", args);
+		_exit(EXIT_FAILURE);
+	}
+
+	close(pipefd[1]);
+	stream = fdopen(pipefd[0], "r");
+	if (stream == NULL) {
+		handle_error("Failed to open stream from curl output.");
+		close(pipefd[0]);
+		waitpid(pid, NULL, 0);
+		goto cleanup;
+	}
+
+	/* Read entire HTML response into dynamic buffer */
+	while ((bytes_read = fread(buf, 1, sizeof(buf), stream)) > 0) {
+		if (html_len + bytes_read + 1 > html_cap) {
+			size_t new_cap = (html_cap == 0) ? 16384 : html_cap * 2;
+
+			while (new_cap < html_len + bytes_read + 1)
+				new_cap *= 2;
+
+			char *tmp = realloc(html, new_cap);
+
+			if (tmp == NULL) {
+				handle_error(
+					"Failed to allocate memory for HTML buffer.");
+				goto cleanup;
+			}
+			html = tmp;
+			html_cap = new_cap;
+		}
+		memcpy(html + html_len, buf, bytes_read);
+		html_len += bytes_read;
+	}
+
+	if (html != NULL)
+		html[html_len] = '\0';
+
+	fclose(stream);
+	stream = NULL;
+
+	int wstatus;
+
+	if (waitpid(pid, &wstatus, 0) == -1 || !WIFEXITED(wstatus) ||
+	    WEXITSTATUS(wstatus) != 0 || html == NULL) {
+		handle_error(
+			"Failed to fetch data from Debian Security Tracker.");
+		goto cleanup;
+	}
+
+	handle_info("Querying Debian Security Tracker...");
+	fprintf(stdout,
+		"\n=== Debian Security Tracker: %s (source: linux) ===\n",
+		cve_id);
+
+	/* Find the first table containing /tracker/source-package/linux */
+	char *linux_pos = strstr(html, "/tracker/source-package/linux\"");
+
+	if (linux_pos != NULL) {
+		char *table_end = strstr(linux_pos, "</table>");
+		char *cursor = linux_pos;
+		const char *releases[] = { "bookworm", "trixie", "forky",
+					   "sid" };
+
+		while (cursor != NULL &&
+		       (table_end == NULL || cursor < table_end)) {
+			char *row_end = strstr(cursor, "</tr>");
+
+			if (row_end == NULL ||
+			    (table_end != NULL && row_end > table_end))
+				break;
+
+			/* Temporarily null-terminate current <tr>...</tr> row */
+			char saved = *row_end;
+			*row_end = '\0';
+
+			/* Stop if another source package starts in this table */
+			if (cursor != linux_pos &&
+			    strstr(cursor, "/tracker/source-package/") !=
+				    NULL) {
+				*row_end = saved;
+				break;
+			}
+
+			for (size_t i = 0; i < 4; i++) {
+				if (strstr(cursor, releases[i]) != NULL) {
+					const char *state = "unknown";
+					const char *label = releases[i];
+
+					if (strstr(cursor, "(security)") !=
+						    NULL &&
+					    strcmp(releases[i], "bookworm") ==
+						    0)
+						label = "bookworm-sec";
+					else if (strstr(cursor, "(security)") !=
+							 NULL &&
+						 strcmp(releases[i],
+							"trixie") == 0)
+						label = "trixie-sec";
+
+					if (strstr(cursor,
+						   "<td>vulnerable</td>") !=
+					    NULL)
+						state = "VULNERABLE";
+					else if (strstr(cursor,
+							"<td>fixed</td>") !=
+						 NULL)
+						state = "fixed";
+					else if (strstr(cursor,
+							"<td>not-affected</td>") !=
+						 NULL)
+						state = "not-affected";
+
+					fprintf(stdout, "  %-14s : %s\n", label,
+						state);
+					found_any = 1;
+					break;
+				}
+			}
+
+			*row_end = saved;
+			cursor = row_end + 5;
+		}
+	}
+
+	if (!found_any)
+		fprintf(stdout,
+			"  No 'linux' source package entries found for %s.\n",
+			cve_id);
+
+	fprintf(stdout,
+		"===========================================================\n\n");
+	status = 0;
+
+cleanup:
+	if (stream != NULL)
+		fclose(stream);
+	free(html);
+	free(url);
+	return status;
 }
