@@ -48,6 +48,7 @@ typedef struct {
 	const char *output_path; /* -o / --output <file> */
 } ktul_opts;
 
+/* kernel development commands */
 char *create_email_send_command(const char *email_list, const char *file,
 				uint32_t flags);
 
@@ -56,5 +57,18 @@ char *get_recipients_command(const char *config_path, const char *filepath,
 char *check_patch_command(const char *config_path, const char *filepath,
 			  uint32_t flags);
 int run_virtual_testing_command(const char *config_path, uint32_t flags);
+
+/* Debian packaging management commands */
+int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts,
+				   char **patch_files, int patch_count);
+
+int apply_dep3_header(const char *patch_path, const char *origin_arg,
+		      const char *bug_no);
+
+int import_patch_to_quilt(const char *patch_path);
+
+int update_debian_changelog(const char *patch_path, const char *bug_no);
+
+int check_debian_cve(const char *cve_id);
 
 #endif // COMMAND_H

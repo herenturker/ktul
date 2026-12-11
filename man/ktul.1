@@ -1,18 +1,26 @@
 .TH KTUL 1 "December 2026" "ktul 0.3.0" "User Commands"
 .SH NAME
-ktul \- fast CLI tool to automate Linux kernel patch validation and submission
+ktul \- fast CLI tool to automate Linux kernel and Debian patch workflows
 .SH SYNOPSIS
 .B ktul
 [\fIOPTIONS\fR] \fI<patch-file>\fR...
+.br
+.B ktul
+.BR \-S | \-\-cve\-check
+.I <CVE-ID>
 .SH DESCRIPTION
 .B ktul
-is a lightweight C utility designed to automate running
+is a lightweight, zero-dependency C utility designed to automate running
 .BR checkpatch.pl ,
 discovering maintainers and mailing lists via
 .BR get_maintainer.pl ,
-and generating ready-to-run
+generating ready-to-run
 .B git send-email
-commands for Linux kernel development.
+commands, and managing Debian kernel packaging workflows (DEP-3 headers,
+.BR quilt
+patch imports,
+.BR dch
+changelog updates, and Debian Security Tracker CVE queries).
 .SH OPTIONS
 .TP
 .BR \-a ", " \-\-annotate
@@ -33,6 +41,38 @@ Run \fBcheckpatch.pl\fR with strict rules.
 .BR \-r ", " \-\-get\-recipients
 Run \fBget_maintainer.pl\fR and generate \fBgit send-email\fR command.
 .TP
+.BR \-D ", " \-\-dep3 " " \fI<commit-url>\fR
+Prepend standard Debian DEP-3 metadata headers to the patch file using
+the specified upstream commit URL or base prefix.
+.TP
+.BR \-b ", " \-\-bug " " \fI<bug-no>\fR
+Associate a Debian Bug Tracking System (BTS) bug number with DEP-3
+(\fBBug-Debian:\fR) and changelog (\fBCloses:\fR) entries.
+.TP
+.BR \-q ", " \-\-quilt\-import
+Import the patch into \fBdebian/patches/bugfix/all/\fR, append it to
+\fBdebian/patches/series\fR, and verify application via \fBquilt push\fR.
+.TP
+.BR \-C ", " \-\-changelog
+Append the patch subject summary (and bug reference if provided) to
+\fBdebian/changelog\fR using \fBdch\fR.
+.TP
+.BR \-S ", " \-\-cve\-check " " \fI<CVE-ID>\fR
+Query the Debian Security Tracker for the given CVE identifier and display
+the status of the \fBlinux\fR source package across Debian releases.
+.TP
+.BR \-Q ", " \-\-quiet
+Suppress informational messages and display only errors or requested output.
+.TP
+.BR \-f ", " \-\-config " " \fI<file>\fR
+Specify a custom configuration file path.
+.TP
+.BR \-o ", " \-\-output " " \fI<file>\fR
+Write the generated command output to the specified file instead of stdout.
+.TP
+.BR \-V ", " \-\-verbose
+Enable verbose output for debugging.
+.TP
 .BR \-v ", " \-\-version
 Display version information and exit.
 .TP
@@ -41,7 +81,31 @@ Run virtual testing.
 .TP
 .BR \-h ", " \-\-help
 Display help message and exit.
+.SH EXAMPLES
+Validate a patch and generate a \fBgit send-email\fR command:
+.PP
+.RS
+.nf
+ktul \-p \-r \-a 0001\-example.patch
+.fi
+.RE
+.PP
+Apply DEP-3 headers, import into quilt, and update \fBdebian/changelog\fR:
+.PP
+.RS
+.nf
+ktul \-D https://kernel.org \-b 1089421 \-q \-C 0001\-fix.patch
+.fi
+.RE
+.PP
+Check the status of a CVE in Debian's \fBlinux\fR source package:
+.PP
+.RS
+.nf
+ktul \-S CVE\-2024\-1086
+.fi
+.RE
 .SH AUTHOR
-Written by Habil Eren Türker <habilerenturker@hotmail.com>.
+Written by Habil Eren T\[:u]rker <habilerenturker@hotmail.com>.
 .SH LICENSE
 MIT License.

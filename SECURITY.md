@@ -16,7 +16,7 @@ Because `ktul` handles file operations, process execution (`fork`/`execvp`), and
 **Please do not report security vulnerabilities through public GitHub issues.**
 
 Instead, please report them directly via email to the maintainer:
-* **Email:** `habilerenturker@hotmail.com`
+* **Email:** `herenturker@hotmail.com`
 * **Subject:** `[SECURITY] ktul vulnerability report (DD-MM-YYYY-NAME)`
 
 **Other kinds of problems can be reported through public GitHub issues.**

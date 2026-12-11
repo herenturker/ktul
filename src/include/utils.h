@@ -11,6 +11,7 @@
 
 #include <ctype.h>
 #include <string.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <sys/types.h>
@@ -336,6 +337,66 @@ static inline char *join_patch_files(char **files, int count)
 	}
 	*cursor = '\0';
 	return joined;
+}
+
+static char *extract_clean_subject(const char *raw_subject)
+{
+	const char *p = raw_subject;
+	const char *bracket_end = strchr(p, ']');
+
+	if (bracket_end != NULL && *(bracket_end + 1) != '\0')
+		p = bracket_end + 1;
+
+	while (*p == ' ' || *p == '\t')
+		p++;
+
+	return strdup(p);
+}
+
+static int run_quilt_push(void)
+{
+	pid_t pid = fork();
+
+	if (pid < 0)
+		return -1;
+
+	if (pid == 0) {
+		char *args[] = { "quilt", "push", NULL };
+
+		setenv("QUILT_PATCHES", "debian/patches", 1);
+		execvp("quilt", args);
+		_exit(EXIT_FAILURE);
+	}
+
+	int wstatus;
+
+	if (waitpid(pid, &wstatus, 0) == -1)
+		return -1;
+
+	return (WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0) ? 0 : -1;
+}
+
+static int run_dch_append(const char *entry_msg)
+{
+	pid_t pid = fork();
+
+	if (pid < 0)
+		return -1;
+
+	if (pid == 0) {
+		char *args[] = { "dch", "-a", (char *)(uintptr_t)entry_msg,
+				 NULL };
+
+		execvp("dch", args);
+		_exit(EXIT_FAILURE);
+	}
+
+	int wstatus;
+
+	if (waitpid(pid, &wstatus, 0) == -1)
+		return -1;
+
+	return (WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0) ? 0 : -1;
 }
 
 #endif // UTILS_H
