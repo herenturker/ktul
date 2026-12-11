@@ -82,7 +82,7 @@ BIN_release := $(BUILD_ROOT)/release/ktul
 BIN_debug   := $(BUILD_ROOT)/debug/ktul
 
 # ---------- Targets ----------
-.PHONY: all compile run run-release auto release debug analyze install uninstall clean format
+.PHONY: all compile run run-release auto release debug analyze install uninstall clean format deb-release
 
 all: release
 
@@ -149,3 +149,20 @@ clean:
 format:
 	@echo "Formatting source files..."
 	@clang-format -i $(find src -type f \( -name '*.c' -o -name '*.h' \))
+
+deb-release:
+ifndef VER
+	$(error Usage: make deb-release VER=0.3.1)
+endif
+	@echo "==> Packaging ktul $(VER) for Debian..."
+	git checkout debian/sid
+	git merge main --no-edit
+	dch -v $(VER)-1 "New upstream release ($(VER))."
+	git commit -am "debian: release $(VER)-1"
+	git archive --format=tar.gz --prefix=ktul-$(VER)/ main > ../ktul_$(VER).orig.tar.gz
+	dpkg-buildpackage -us -uc
+	sudo apt install -y ../ktul_$(VER)-1_amd64.deb
+	fakeroot debian/rules clean
+	rm -f ../ktul_$(VER)*
+	git checkout main
+	@echo "==> Successfully built, installed, and cleaned up ktul $(VER)-1!"
