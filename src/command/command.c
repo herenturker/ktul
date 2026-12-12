@@ -488,6 +488,12 @@ int apply_dep3_header(const char *patch_path, const char *origin_arg,
 		if (line[0] == '\n' || line[0] == '\r')
 			break;
 
+		if (strncmp(line, "Origin:", 7) == 0) {
+			handle_info("DEP-3 header already present; skipping.");
+			status = 0;
+			goto cleanup;
+		}
+
 		trim(line);
 
 		if (patch_hash == NULL &&
@@ -502,7 +508,13 @@ int apply_dep3_header(const char *patch_path, const char *origin_arg,
 		} else if (author == NULL &&
 			   strncmp(line, from_author_key,
 				   strlen(from_author_key)) == 0) {
-			author = strdup(line + strlen(from_author_key));
+			char decoded_author[LINE_BUF_SIZE];
+
+			decode_mime_utf8(line + strlen(from_author_key),
+					 decoded_author,
+					 sizeof(decoded_author));
+			author = strdup(decoded_author);
+
 		} else if (description == NULL &&
 			   strncmp(line, subject_key, strlen(subject_key)) ==
 				   0) {
@@ -747,16 +759,26 @@ int import_patch_to_quilt(const char *patch_path)
 	fclose(series_file);
 	series_file = NULL;
 
-	/* Test applying the patch with 'quilt push' */
-	handle_info("Testing patch application with 'quilt push'...");
-	if (run_quilt_push() != 0) {
-		handle_error(
-			"quilt push failed! There may be a patch conflict.");
-		goto cleanup;
+	/* Check if this is a full kernel tree or a packaging-only (debian/) repo */
+	if (access("Makefile", F_OK) == 0 && access("drivers", F_OK) == 0) {
+		handle_info(
+			"Full kernel tree detected; testing with 'quilt push'...");
+		if (run_quilt_push() != 0) {
+			handle_error(
+				"quilt push failed! There may be a patch conflict.");
+			status = -1;
+			goto cleanup;
+		} else {
+			handle_info(
+				"Patch successfully imported and applied via quilt.");
+			status = 0;
+		}
+	} else {
+		handle_info(
+			"Packaging-only repository detected (no kernel source); "
+			"skipping 'quilt push' to keep tree clean.");
+		status = 0;
 	}
-
-	handle_info("Patch successfully imported and applied via quilt.");
-	status = 0;
 
 cleanup:
 	if (src_file != NULL)
@@ -844,6 +866,9 @@ int update_debian_changelog(const char *patch_path, const char *bug_no)
 	}
 
 	handle_info("Updating debian/changelog via dch...");
+	if (access("debian/control", F_OK) != 0)
+		return fallback_update_changelog(summary, bug_no);
+
 	if (run_dch_append(changelog_msg) != 0) {
 		handle_error(
 			"dch command failed. Ensure 'devscripts' is installed.");

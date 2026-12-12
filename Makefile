@@ -148,14 +148,14 @@ clean:
 
 format:
 	@echo "Formatting source files..."
-	@clang-format -i $(find src -type f \( -name '*.c' -o -name '*.h' \))
+	@clang-format -i $$(find $(SRC_DIR) -type f \( -name '*.c' -o -name '*.h' \))
 
 deb-release:
 ifndef VER
 	$(error Usage: make deb-release VER=0.3.1)
 endif
 	@echo "==> Packaging ktul $(VER) for Debian..."
-	git checkout debian/sid
+	git checkout debian/latest
 	git merge main --no-edit
 	dch -v $(VER)-1 "New upstream release ($(VER))."
 	git commit -am "debian: release $(VER)-1"

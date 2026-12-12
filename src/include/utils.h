@@ -17,6 +17,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <stdio.h>
+#include <time.h>
 
 #ifndef ARRAY_SIZE
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
@@ -397,6 +398,118 @@ static int run_dch_append(const char *entry_msg)
 		return -1;
 
 	return (WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0) ? 0 : -1;
+}
+
+static void decode_mime_utf8(const char *src, char *dst, size_t dst_size)
+{
+	const char *p = src;
+	size_t out = 0;
+
+	/* Check if string starts with =?UTF-8?q? or =?utf-8?Q? */
+	if (strncasecmp(p, "=?UTF-8?Q?", 10) == 0) {
+		p += 10;
+		while (*p != '\0' && out + 1 < dst_size) {
+			if (p[0] == '?' && p[1] == '=') {
+				p += 2;
+				continue;
+			}
+			if (*p == '_') {
+				dst[out++] = ' ';
+				p++;
+			} else if (*p == '=' && isxdigit((unsigned char)p[1]) &&
+				   isxdigit((unsigned char)p[2])) {
+				char hex[3] = { p[1], p[2], '\0' };
+
+				dst[out++] = (char)strtol(hex, NULL, 16);
+				p += 3;
+			} else {
+				dst[out++] = *p++;
+			}
+		}
+		dst[out] = '\0';
+		return;
+	}
+
+	snprintf(dst, dst_size, "%s", src);
+}
+
+static int fallback_update_changelog(const char *summary, const char *bug_no)
+{
+	FILE *in = fopen("debian/changelog", "r");
+	FILE *out = fopen("debian/changelog.tmp", "w");
+	char first_line[LINE_BUF_SIZE];
+	char line[LINE_BUF_SIZE];
+	char date_buf[64];
+	time_t now = time(NULL);
+	struct tm *tm_info = localtime(&now);
+
+	if (in == NULL || out == NULL || tm_info == NULL) {
+		if (in)
+			fclose(in);
+		if (out)
+			fclose(out);
+		return -1;
+	}
+
+	/* RFC-2822 date format required by Debian Policy */
+	strftime(date_buf, sizeof(date_buf), "%a, %d %b %Y %H:%M:%S %z",
+		 tm_info);
+
+	if (fgets(first_line, sizeof(first_line), in) == NULL) {
+		fclose(in);
+		fclose(out);
+		return -1;
+	}
+
+	if (strstr(first_line, "UNRELEASED") != NULL) {
+		/* Append bullet under existing UNRELEASED block */
+		fputs(first_line, out);
+		while (fgets(line, sizeof(line), in) != NULL) {
+			if (strncmp(line, " -- ", 4) == 0) {
+				if (bug_no != NULL && bug_no[0] != '\0')
+					fprintf(out, "  * %s (Closes: #%s)\n\n",
+						summary, bug_no);
+				else
+					fprintf(out, "  * %s\n\n", summary);
+				fputs(line, out);
+				break;
+			}
+			fputs(line, out);
+		}
+		while (fgets(line, sizeof(line), in) != NULL)
+			fputs(line, out);
+	} else {
+		/* Parse "linux (6.12.121-1) trixie; urgency=medium" and bump -1 -> -2 */
+		char pkg[64] = "linux";
+		char ver[64] = "0.0.0";
+		int rev = 1;
+
+		if (sscanf(first_line, "%63s (%63[^-)-]-%d)", pkg, ver, &rev) ==
+		    3)
+			rev++;
+
+		fprintf(out, "%s (%s-%d) UNRELEASED; urgency=medium\n\n", pkg,
+			ver, rev);
+		if (bug_no != NULL && bug_no[0] != '\0')
+			fprintf(out, "  * %s (Closes: #%s)\n\n", summary,
+				bug_no);
+		else
+			fprintf(out, "  * %s\n\n", summary);
+
+		const char *name = getenv("DEBFULLNAME");
+		const char *email = getenv("DEBEMAIL");
+
+		fprintf(out, " -- %s <%s>  %s\n\n", name ? name : "AUTHOR_NAME",
+			email ? email : "AUTHOR_EMAIL", date_buf);
+
+		fputs(first_line, out);
+		while (fgets(line, sizeof(line), in) != NULL)
+			fputs(line, out);
+	}
+
+	fclose(in);
+	fclose(out);
+	return rename("debian/changelog.tmp", "debian/changelog");
 }
 
 #endif // UTILS_H
