@@ -17,12 +17,12 @@
 #define KTUL_VERSION_MAJOR 0
 #define KTUL_VERSION_MINOR 3
 #define KTUL_VERSION_PATCH 0
-#define KTUL_VERSION_FULL_NAME "0.3.0-alpha"
+#define KTUL_VERSION_FULL_NAME "0.3.0-alpha-2"
 
 #define KTUL_ORIGINAL_AUTHOR "Habil Eren Türker"
 #define KTUL_YEAR 2026
 #define KTUL_LICENSE "MIT License"
-#define KTUL_REPO_URL "https://github.com/herenturker/ktul"
+#define KTUL_REPO_URL "https://salsa.debian.org/herenturker/ktul"
 #define KTUL_BUG_REPORT "https://github.com/herenturker/ktul/issues"
 
 #define KTUL_BUILD_DATE __DATE__ " " __TIME__
