@@ -37,6 +37,7 @@ extern const char *command_git;
 #define FLAG_OUTPUT (1U << 16) /* -o / --output */
 #define FLAG_VERBOSE (1U << 17) /* -V / --verbose */
 
+/* Structure to hold command-line options */
 typedef struct {
 	uint32_t flags;
 	const char *dep3_origin; /* -D / --dep3 <commit-url> */

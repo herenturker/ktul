@@ -7,7 +7,7 @@
 #ifndef UTILS_H
 #define UTILS_H
 
-#include "handle/handle.h"
+#include "../handle/handle.h"
 
 #include <ctype.h>
 #include <string.h>
@@ -23,6 +23,11 @@
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
 #endif
 
+/**
+ * @brief Trim leading and trailing whitespace from a string.
+ *
+ * @param str The string to be trimmed. It will be modified in place.
+ */
 static inline void trim(char *str)
 {
 	char *end;
@@ -38,6 +43,13 @@ static inline void trim(char *str)
 	end[1] = '\0';
 }
 
+/**
+ * @brief Split a command string into an array of arguments.
+ *
+ * @param cmd The command string to be split.
+ * @param cmd_copy_out Pointer to store the duplicated command string.
+ * @return char** Array of argument strings. NULL on error.
+ */
 static inline char **split_command(const char *cmd, char **cmd_copy_out)
 {
 	if (!cmd || !cmd_copy_out) {
@@ -128,6 +140,15 @@ static inline char **split_command(const char *cmd, char **cmd_copy_out)
 	return args;
 }
 
+/**
+ * @brief Build a command string to execute a script with the given arguments.
+ *
+ * @param config_path Path to the configuration file.
+ * @param filepath Path to the file to be processed by the script.
+ * @param key Key in the configuration file to find the script path.
+ * @param extra_args Additional arguments to pass to the script (can be NULL).
+ * @return char* The constructed command string. NULL on error.
+ */
 static char *build_script_command(const char *config_path, const char *filepath,
 				  const char *key, const char *extra_args)
 {
@@ -204,6 +225,13 @@ static char *build_script_command(const char *config_path, const char *filepath,
 	return command;
 }
 
+/**
+ * @brief Run a command in a child process and optionally capture its output.
+ *
+ * @param cmd The command to run.
+ * @param output_out Pointer to store the output of the command (can be NULL).
+ * @return int Exit status of the command. -1 on error.
+ */
 static inline int run_command_with_pid(const char *cmd, char **output_out)
 {
 	int pipefd[2];
@@ -309,6 +337,14 @@ static inline int run_command_with_pid(const char *cmd, char **output_out)
 	return -1;
 }
 
+/**
+ * @brief Append unique lines from the source string to the destination string.
+ *
+ * @param dest Pointer to the destination string (will be reallocated if needed).
+ * @param dest_len Pointer to the current length of the destination string.
+ * @param dest_cap Pointer to the current capacity of the destination string.
+ * @param src The source string containing lines to append.
+ */
 static inline void append_unique_lines(char **dest, size_t *dest_len,
 				       size_t *dest_cap, const char *src)
 {
@@ -387,6 +423,13 @@ static inline void append_unique_lines(char **dest, size_t *dest_len,
 	}
 }
 
+/**
+ * @brief Join an array of patch file paths into a single space-separated string.
+ *
+ * @param files Array of patch file paths.
+ * @param count Number of patch files in the array.
+ * @return char* The joined string of patch file paths. NULL on error.
+ */
 static inline char *join_patch_files(char **files, int count)
 {
 	size_t total_len = 1;
@@ -416,6 +459,12 @@ static inline char *join_patch_files(char **files, int count)
 	return joined;
 }
 
+/**
+ * @brief Extract the clean subject line from a raw subject string.
+ *
+ * @param raw_subject The raw subject string (e.g., from a patch file).
+ * @return char* The cleaned subject line. NULL on error.
+ */
 static char *extract_clean_subject(const char *raw_subject)
 {
 	const char *p = raw_subject;
@@ -430,6 +479,11 @@ static char *extract_clean_subject(const char *raw_subject)
 	return strdup(p);
 }
 
+/**
+ * @brief Run the "quilt push" command in a child process.
+ *
+ * @return int 0 on success, -1 on error.
+ */
 static int run_quilt_push(void)
 {
 	pid_t pid = fork();
@@ -453,6 +507,11 @@ static int run_quilt_push(void)
 	return (WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0) ? 0 : -1;
 }
 
+/**
+ * @brief Run the "quilt pop" command in a child process.
+ *
+ * @return int 0 on success, -1 on error.
+ */
 static int run_dch_append(const char *entry_msg)
 {
 	pid_t pid = fork();
@@ -476,6 +535,13 @@ static int run_dch_append(const char *entry_msg)
 	return (WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0) ? 0 : -1;
 }
 
+/**
+ * @brief Decode a MIME-encoded UTF-8 string (e.g., from email headers).
+ *
+ * @param src The source string to decode.
+ * @param dst The destination buffer to store the decoded string.
+ * @param dst_size The size of the destination buffer.
+ */
 static void decode_mime_utf8(const char *src, char *dst, size_t dst_size)
 {
 	const char *p = src;
@@ -509,6 +575,13 @@ static void decode_mime_utf8(const char *src, char *dst, size_t dst_size)
 	snprintf(dst, dst_size, "%s", src);
 }
 
+/**
+ * @brief Fallback function to update the changelog when dch is not available.
+ *
+ * @param summary The summary of the change to add to the changelog.
+ * @param bug_no The bug number associated with the change (can be NULL).
+ * @return int 0 on success, -1 on error.
+ */
 static int fallback_update_changelog(const char *summary, const char *bug_no)
 {
 	FILE *in = fopen("debian/changelog", "r");

@@ -76,6 +76,7 @@ int main(int argc, char *argv[])
 		{ 0, 0, 0, 0 }
 	};
 
+	// Parse command-line options
 	while ((opt = getopt_long(argc, argv, "adncprhvtCD:b:q:S:Qf:o:V",
 				  long_options, NULL)) != -1) {
 		switch (opt) {
@@ -141,12 +142,14 @@ int main(int argc, char *argv[])
 		}
 	}
 
+	// Check if at least one patch file is provided
 	if (optind >= argc && !(flags & FLAG_HELP) && !(flags & FLAG_VERSION) &&
 	    !(flags & FLAG_VIRTUAL_TESTING) && !(flags & FLAG_CVE_CHECK)) {
 		handle_error(
 			"Patch file missing. Use -h or --help for usage information.");
 	}
 
+	// Remaining arguments are patch files
 	int patch_count = argc - optind;
 	char **patch_files = &argv[optind];
 
@@ -155,6 +158,7 @@ int main(int argc, char *argv[])
 
 	const char *home = getenv("HOME");
 
+	// Load configuration from the specified config file or default location
 	if (home) {
 		static const char config_suffix[] = "/.ktulconfig";
 		size_t home_len = strlen(home);
@@ -180,6 +184,8 @@ int main(int argc, char *argv[])
 			"No flags specified. Defaulting to --checkpatch and --get-recipients.");
 		flags = FLAG_CHECKPATCH | FLAG_GET_RECIPIENTS;
 	}
+
+	// Handle the specified flags and execute corresponding commands
 
 	if (flags & FLAG_CHECKPATCH) {
 		for (int i = 0; i < patch_count; i++) {
@@ -257,6 +263,7 @@ int main(int argc, char *argv[])
 		run_virtual_testing_command(config_path, flags);
 	}
 
+	// Handle Debian packaging management flags
 	if (flags & FLAG_DEP3 || flags & FLAG_BUG ||
 	    flags & FLAG_QUILT_IMPORT || flags & FLAG_CHANGELOG ||
 	    flags & FLAG_CVE_CHECK) {
@@ -265,6 +272,7 @@ int main(int argc, char *argv[])
 					       patch_count);
 	}
 
+	// Handle general management flags
 	if (flags & FLAG_CONFIG || flags & FLAG_OUTPUT ||
 	    flags & FLAG_VERBOSE) {
 		handle_warning(

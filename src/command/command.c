@@ -21,6 +21,9 @@
 
 const char *command_git = "git send-email \\\n";
 
+/**
+ * @brief Default virtual testing configuration.
+ */
 const char *default_virtual_configuration =
 	"qemu-system-x86_64\n"
 	"-machine q35,accel=kvm\n"
@@ -35,6 +38,9 @@ const char *default_virtual_configuration =
 	"-snapshot\n"
 	"-device virtio-rng-pci";
 
+/**
+ * @brief Virtual testing configuration flags.
+ */
 const char *virtual_testing_flags =
 	"-machine q35,accel=kvm\n"
 	"-cpu host\n"
@@ -45,11 +51,17 @@ const char *virtual_testing_flags =
 	"-snapshot\n"
 	"-device virtio-rng-pci";
 
+/**
+ * @brief Structure to hold command flag information.
+ */
 struct cmd_flag {
 	uint32_t bit;
 	const char *str;
 };
 
+/**
+ * @brief Array of command flags for git send-email.
+ */
 static const struct cmd_flag send_flags[] = {
 	{ FLAG_ANNOTATE, "--annotate \\\n" },
 	{ FLAG_DRY_RUN, "--dry-run \\\n" },
@@ -58,6 +70,15 @@ static const struct cmd_flag send_flags[] = {
 
 #define NUM_SEND_FLAGS (ARRAY_SIZE(send_flags))
 
+/**
+ * @brief Build a command string to execute a script with the given arguments.
+ *
+ * @param config_path Path to the configuration file.
+ * @param filepath Path to the file to be processed by the script.
+ * @param key Key to look for in the configuration file.
+ * @param extra_args Additional arguments to pass to the script.
+ * @return char* Command string to execute. NULL on error.
+ */
 char *create_email_send_command(const char *email_list, const char *file,
 				uint32_t flags)
 {
@@ -106,6 +127,15 @@ char *create_email_send_command(const char *email_list, const char *file,
 	return full_command;
 }
 
+/**
+ * @brief Build a command string to execute a script with the given arguments.
+ *
+ * @param config_path Path to the configuration file.
+ * @param filepath Path to the file to be processed by the script.
+ * @param key Key in the configuration file to find the script path.
+ * @param extra_args Additional arguments to pass to the script (can be NULL).
+ * @return char* The constructed command string. NULL on error.
+ */
 char *get_recipients_command(const char *config_path, const char *filepath,
 			     uint32_t flags)
 {
@@ -116,6 +146,14 @@ char *get_recipients_command(const char *config_path, const char *filepath,
 				    "MAINTAINER_PATH=", NULL);
 }
 
+/**
+ * @brief Build a command string to execute the checkpatch script with the given arguments.
+ *
+ * @param config_path Path to the configuration file.
+ * @param filepath Path to the file to be processed by the script.
+ * @param flags Command flags to determine if checkpatch should be run.
+ * @return char* The constructed command string for checkpatch. NULL if not applicable or on error.
+ */
 char *check_patch_command(const char *config_path, const char *filepath,
 			  uint32_t flags)
 {
@@ -126,6 +164,13 @@ char *check_patch_command(const char *config_path, const char *filepath,
 				    "--strict --codespell --subjective");
 }
 
+/**
+ * @brief Run the virtual testing command based on user input and configuration.
+ *
+ * @param config_path Path to the configuration file.
+ * @param flags Command flags to determine if virtual testing should be run.
+ * @return int 0 on success, -1 on error.
+ */
 int run_virtual_testing_command(const char *config_path, uint32_t flags)
 {
 	if (!(flags & FLAG_VIRTUAL_TESTING))
@@ -312,6 +357,15 @@ cleanup:
 	return status;
 }
 
+/**
+ * @brief Run Debian package management commands based on user input and configuration.
+ *
+ * @param config_path Path to the configuration file.
+ * @param opts Pointer to ktul_opts structure containing command-line options.
+ * @param patch_files Array of patch file paths to process.
+ * @param patch_count Number of patch files in the array.
+ * @return int 0 on success, -1 on error.
+ */
 int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts,
 				   char **patch_files, int patch_count)
 {
@@ -367,6 +421,14 @@ int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts,
 	return 0;
 }
 
+/**
+ * @brief Apply DEP-3 header to a patch file.
+ *
+ * @param patch_path Path to the patch file.
+ * @param origin_arg Origin URL for the DEP-3 header.
+ * @param bug_no Debian bug number for the DEP-3 header.
+ * @return int 0 on success, -1 on error.
+ */
 int apply_dep3_header(const char *patch_path, const char *origin_arg,
 		      const char *bug_no)
 {
@@ -578,6 +640,12 @@ cleanup:
 	return status;
 }
 
+/**
+ * @brief Import a patch into the quilt system.
+ *
+ * @param patch_path Path to the patch file to be imported.
+ * @return int 0 on success, -1 on error.
+ */
 int import_patch_to_quilt(const char *patch_path)
 {
 	int status = -1;
@@ -714,6 +782,13 @@ cleanup:
 	return status;
 }
 
+/**
+ * @brief Update the debian/changelog file with a new entry based on the patch summary.
+ *
+ * @param patch_path Path to the patch file to extract the summary from.
+ * @param bug_no Debian bug number to include in the changelog entry (optional).
+ * @return int 0 on success, -1 on error.
+ */
 int update_debian_changelog(const char *patch_path, const char *bug_no)
 {
 	int status = -1;
@@ -809,6 +884,12 @@ cleanup:
 	return status;
 }
 
+/**
+ * @brief Check the Debian Security Tracker for a given CVE ID.
+ *
+ * @param cve_id The CVE ID to check (e.g., "CVE-2023-12345").
+ * @return int 0 if the CVE is found and processed successfully, -1 on error.
+ */
 int check_debian_cve(const char *cve_id)
 {
 	int status = -1;

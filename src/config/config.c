@@ -11,6 +11,12 @@
 #include <stdio.h>
 #include <string.h>
 
+/**
+ * @brief Copy a configuration value from source to destination with length checking.
+ *
+ * @param destination The destination buffer to copy the value into.
+ * @param source The source string to copy from.
+ */
 static void copy_config_value(char destination[MAX_PATH_LEN],
 			      const char *source)
 {
@@ -26,6 +32,13 @@ static void copy_config_value(char destination[MAX_PATH_LEN],
 	destination[length] = '\0';
 }
 
+/**
+ * @brief Save the configuration to a file.
+ *
+ * @param filepath The path to the configuration file.
+ * @param cfg Pointer to the configuration structure to save.
+ * @return int 0 on success, -1 on error.
+ */
 int save_config(const char *filepath, const ktul_config *cfg)
 {
 	if (filepath == NULL || cfg == NULL) {
@@ -51,6 +64,13 @@ int save_config(const char *filepath, const ktul_config *cfg)
 	return 0;
 }
 
+/**
+ * @brief Load the configuration from a file.
+ *
+ * @param filepath The path to the configuration file.
+ * @param cfg Pointer to the configuration structure to load into.
+ * @return int 0 on success, -1 on error.
+ */
 int load_config(const char *filepath, ktul_config *cfg)
 {
 	if (filepath == NULL || cfg == NULL) {

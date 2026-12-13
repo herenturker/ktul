@@ -34,6 +34,13 @@
 #define ANSI_BOLD_CYAN "\033[1;36m"
 #define ANSI_BOLD_WHITE "\033[1;37m"
 
+/**
+ * @brief Pick the appropriate color code based on whether the output is a terminal.
+ *
+ * @param fd The file descriptor (e.g., STDOUT_FILENO or STDERR_FILENO).
+ * @param ansi_code The ANSI color code to use if the output is a terminal.
+ * @return const char* The ANSI color code if the output is a terminal, otherwise an empty string.
+ */
 static inline const char *color_pick(int fd, const char *ansi_code)
 {
 	return isatty(fd) ? ansi_code : "";

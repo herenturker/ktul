@@ -12,6 +12,13 @@
 #include <string.h>
 #include <stdint.h>
 
+/**
+ * @brief Get the emailing list object
+ * 
+ * @param input Input string containing email addresses and roles.
+ * @return char*** emailing list array, where [0] is maintainers and [1] is others.
+ * @return NULL on error.
+ */
 char ***get_emailing_list(const char *input)
 {
 	if (input == NULL) {
@@ -94,6 +101,14 @@ char ***get_emailing_list(const char *input)
 	return emailing_list;
 }
 
+/**
+ * @brief Create a formatted email list string from the emailing list object.
+ * 
+ * @param input Emailing list object containing maintainers and others.
+ * @param flags Flags to control the output format (e.g., FLAG_NO_CC).
+ * @return char* Formatted email list string.
+ * @return NULL on error.
+ */
 char *create_email_list(char ***input, uint32_t flags)
 {
 	if (input == NULL) {
@@ -166,6 +181,14 @@ char *create_email_list(char ***input, uint32_t flags)
 	return email_list;
 }
 
+/**
+ * @brief Get the input string from command-line arguments.
+ * 
+ * @param argc Argument count.
+ * @param argv Argument vector.
+ * @return char* Concatenated input string from arguments.
+ * @return NULL on error.
+ */
 char *get_input(int argc, char **argv)
 {
 	if (argc < 2 || argv == NULL) {
@@ -201,6 +224,11 @@ char *get_input(int argc, char **argv)
 	return result;
 }
 
+/**
+ * @brief Free the memory allocated for the emailing list object.
+ * 
+ * @param emailing_list Emailing list object to be freed.
+ */
 void free_emailing_list(char ***emailing_list)
 {
 	if (emailing_list == NULL) {
