@@ -1,9 +1,7 @@
+// SPDX-License-Identifier: MIT
 /*
- * SPDX-License-Identifier: MIT
- * Copyright (c) 2026 Habil Eren Türker
- *
  * File: src/command/command.c
- * Description: Command handling functions for the program.
+ * Description: Command handling functions for ktul.
  */
 
 #include "command.h"
@@ -59,82 +57,6 @@ static const struct cmd_flag send_flags[] = {
 };
 
 #define NUM_SEND_FLAGS (ARRAY_SIZE(send_flags))
-
-static char *build_script_command(const char *config_path, const char *filepath,
-				  const char *key, const char *extra_args)
-{
-	if (filepath == NULL || config_path == NULL) {
-		handle_error("Invalid argument provided.");
-		return NULL;
-	}
-
-	FILE *file = fopen(filepath, "r");
-
-	if (file == NULL) {
-		handle_error("Failed to open patch file for reading.");
-		return NULL;
-	}
-	fclose(file);
-
-	FILE *script_file = fopen(config_path, "r");
-
-	if (script_file == NULL) {
-		handle_error("Cannot open .ktulconfig file.");
-		return NULL;
-	}
-
-	char line[LINE_BUF_SIZE];
-	char *script_file_path = NULL;
-	size_t key_len = strlen(key);
-
-	while (fgets(line, sizeof(line), script_file)) {
-		trim(line);
-		if (strncmp(line, key, key_len) == 0) {
-			free(script_file_path);
-			script_file_path = strdup(line + key_len);
-			break;
-		}
-	}
-
-	fclose(script_file);
-
-	if (script_file_path == NULL) {
-		handle_error("Script path not found in .ktulconfig.");
-		return NULL;
-	}
-
-	size_t script_len = strlen(script_file_path);
-	size_t filepath_len = strlen(filepath);
-	size_t extra_args_len =
-		(extra_args && extra_args[0] != '\0') ? strlen(extra_args) : 0;
-	size_t command_len = script_len + filepath_len + extra_args_len +
-			     (extra_args_len > 0 ? 3 : 2);
-	char *command = malloc(command_len);
-
-	if (command == NULL) {
-		free(script_file_path);
-		handle_error("Failed to allocate memory for command.");
-		return NULL;
-	}
-
-	char *cursor = command;
-
-	memcpy(cursor, script_file_path, script_len);
-	cursor += script_len;
-	*cursor++ = ' ';
-	if (extra_args_len > 0) {
-		memcpy(cursor, extra_args, extra_args_len);
-		cursor += extra_args_len;
-		*cursor++ = ' ';
-	}
-	memcpy(cursor, filepath, filepath_len);
-	cursor += filepath_len;
-	*cursor = '\0';
-
-	free(script_file_path);
-	trim(command);
-	return command;
-}
 
 char *create_email_send_command(const char *email_list, const char *file,
 				uint32_t flags)
@@ -203,6 +125,7 @@ char *check_patch_command(const char *config_path, const char *filepath,
 	return build_script_command(config_path, filepath, "CHECKPATCH_PATH=",
 				    "--strict --codespell --subjective");
 }
+
 int run_virtual_testing_command(const char *config_path, uint32_t flags)
 {
 	if (!(flags & FLAG_VIRTUAL_TESTING))

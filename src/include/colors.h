@@ -1,7 +1,6 @@
+/* SPDX-License-Identifier: MIT */
 /*
- * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Habil Eren Türker
- *
  * File: src/include/colors.h
  * Description: Color codes for terminal output.
  */

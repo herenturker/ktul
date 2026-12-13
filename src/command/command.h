@@ -1,9 +1,7 @@
+/* SPDX-License-Identifier: MIT */
 /*
- * SPDX-License-Identifier: MIT
- * Copyright (c) 2026 Habil Eren Türker
- *
  * File: src/command/command.h
- * Description: Command handling functions for the program.
+ * Description: Command handling functions for ktul.
  */
 
 #ifndef COMMAND_H

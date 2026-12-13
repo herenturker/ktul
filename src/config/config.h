@@ -1,9 +1,7 @@
+/* SPDX-License-Identifier: MIT */
 /*
- * SPDX-License-Identifier: MIT
- * Copyright (c) 2026 Habil Eren Türker
- *
  * File: src/config/config.h
- * Description: Configuration handling functions and structs for the program.
+ * Description: Configuration handling functions and structs for ktul.
  */
 
 #ifndef CONFIG_H
