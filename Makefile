@@ -46,7 +46,10 @@ HARDENING := \
 	-fno-common \
 	-fno-omit-frame-pointer \
 	-fPIE \
-	-ftrivial-auto-var-init=zero
+	-ftrivial-auto-var-init=zero \
+	-fstrict-flex-arrays=3 \
+	-fzero-call-used-regs=used-gpr \
+	-Wformat-nonliteral \
 
 OPTIMIZE ?= -O2 -g -fno-plt
 
