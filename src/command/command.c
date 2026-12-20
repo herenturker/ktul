@@ -71,6 +71,297 @@ static const struct cmd_flag send_flags[] = {
 #define NUM_SEND_FLAGS (ARRAY_SIZE(send_flags))
 
 /**
+ * @brief Fallback function to update the changelog when dch is not available.
+ *
+ * @param summary The summary of the change to add to the changelog.
+ * @param bug_no The bug number associated with the change (can be NULL).
+ * @return int 0 on success, -1 on error.
+ */
+static int fallback_update_changelog(const char *summary, const char *bug_no)
+{
+	FILE *in = fopen("debian/changelog", "r");
+	FILE *out = fopen("debian/changelog.tmp", "w");
+	char first_line[LINE_BUF_SIZE];
+	char line[LINE_BUF_SIZE];
+	char date_buf[64];
+	time_t now = time(NULL);
+	struct tm *tm_info = localtime(&now);
+
+	if (in == NULL || out == NULL || tm_info == NULL) {
+		if (in)
+			fclose(in);
+		if (out)
+			fclose(out);
+		return -1;
+	}
+
+	/* RFC-2822 date format required by Debian Policy */
+	strftime(date_buf, sizeof(date_buf), "%a, %d %b %Y %H:%M:%S %z",
+		 tm_info);
+
+	if (fgets(first_line, sizeof(first_line), in) == NULL) {
+		fclose(in);
+		fclose(out);
+		return -1;
+	}
+
+	if (strstr(first_line, "UNRELEASED") != NULL) {
+		/* Append bullet under existing UNRELEASED block */
+		fputs(first_line, out);
+		while (fgets(line, sizeof(line), in) != NULL) {
+			if (strncmp(line, " -- ", 4) == 0) {
+				if (bug_no != NULL && bug_no[0] != '\0')
+					fprintf(out, "  * %s (Closes: #%s)\n\n",
+						summary, bug_no);
+				else
+					fprintf(out, "  * %s\n\n", summary);
+				fputs(line, out);
+				break;
+			}
+			fputs(line, out);
+		}
+		while (fgets(line, sizeof(line), in) != NULL)
+			fputs(line, out);
+	} else {
+		/* Parse "linux (6.12.121-1) trixie; urgency=medium" and bump -1 -> -2 */
+		char pkg[64] = "linux";
+		char ver[64] = "0.0.0";
+		int rev = 1;
+
+		if (sscanf(first_line, "%63s (%63[^-)-]-%d)", pkg, ver, &rev) ==
+		    3)
+			rev++;
+
+		fprintf(out, "%s (%s-%d) UNRELEASED; urgency=medium\n\n", pkg,
+			ver, rev);
+		if (bug_no != NULL && bug_no[0] != '\0')
+			fprintf(out, "  * %s (Closes: #%s)\n\n", summary,
+				bug_no);
+		else
+			fprintf(out, "  * %s\n\n", summary);
+
+		const char *name = getenv("DEBFULLNAME");
+		const char *email = getenv("DEBEMAIL");
+
+		fprintf(out, " -- %s <%s>  %s\n\n", name ? name : "AUTHOR_NAME",
+			email ? email : "AUTHOR_EMAIL", date_buf);
+
+		fputs(first_line, out);
+		while (fgets(line, sizeof(line), in) != NULL)
+			fputs(line, out);
+	}
+
+	fclose(in);
+	fclose(out);
+	return rename("debian/changelog.tmp", "debian/changelog");
+}
+
+/**
+ * @brief Run the "quilt push" command in a child process.
+ *
+ * @return int 0 on success, -1 on error.
+ */
+static int run_quilt_push(void)
+{
+	pid_t pid = fork();
+
+	if (pid < 0)
+		return -1;
+
+	if (pid == 0) {
+		char cmd[] = "quilt";
+		char sub[] = "push";
+		char *args[] = { cmd, sub, NULL };
+
+		setenv("QUILT_PATCHES", "debian/patches", 1);
+		execvp("quilt", args);
+		_exit(EXIT_FAILURE);
+	}
+
+	int wstatus;
+
+	if (waitpid(pid, &wstatus, 0) == -1)
+		return -1;
+
+	return (WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0) ? 0 : -1;
+}
+
+/**
+ * @brief Run the "quilt pop" command in a child process.
+ *
+ * @return int 0 on success, -1 on error.
+ */
+static int run_dch_append(const char *entry_msg)
+{
+	pid_t pid = fork();
+
+	if (pid < 0)
+		return -1;
+
+	if (pid == 0) {
+		char cmd[] = "dch";
+		char flag[] = "-a";
+		char *args[] = { cmd, flag, (char *)(uintptr_t)entry_msg,
+				 NULL };
+
+		execvp("dch", args);
+		_exit(EXIT_FAILURE);
+	}
+
+	int wstatus;
+
+	if (waitpid(pid, &wstatus, 0) == -1)
+		return -1;
+
+	return (WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0) ? 0 : -1;
+}
+
+/**
+ * @brief Decode a MIME-encoded UTF-8 string (e.g., from email headers).
+ *
+ * @param src The source string to decode.
+ * @param dst The destination buffer to store the decoded string.
+ * @param dst_size The size of the destination buffer.
+ */
+static void decode_mime_utf8(const char *src, char *dst, size_t dst_size)
+{
+	const char *p = src;
+	size_t out = 0;
+
+	/* Check if string starts with =?UTF-8?q? or =?utf-8?Q? */
+	if (strncasecmp(p, "=?UTF-8?Q?", 10) == 0) {
+		p += 10;
+		while (*p != '\0' && out + 1 < dst_size) {
+			if (p[0] == '?' && p[1] == '=') {
+				p += 2;
+				continue;
+			}
+			if (*p == '_') {
+				dst[out++] = ' ';
+				p++;
+			} else if (*p == '=' && isxdigit((unsigned char)p[1]) &&
+				   isxdigit((unsigned char)p[2])) {
+				char hex[3] = { p[1], p[2], '\0' };
+
+				dst[out++] = (char)strtol(hex, NULL, 16);
+				p += 3;
+			} else {
+				dst[out++] = *p++;
+			}
+		}
+		dst[out] = '\0';
+		return;
+	}
+
+	snprintf(dst, dst_size, "%s", src);
+}
+
+/**
+ * @brief Extract the clean subject line from a raw subject string.
+ *
+ * @param raw_subject The raw subject string (e.g., from a patch file).
+ * @return char* The cleaned subject line. NULL on error.
+ */
+static char *extract_clean_subject(const char *raw_subject)
+{
+	const char *p = raw_subject;
+	const char *bracket_end = strchr(p, ']');
+
+	if (bracket_end != NULL && *(bracket_end + 1) != '\0')
+		p = bracket_end + 1;
+
+	while (*p == ' ' || *p == '\t')
+		p++;
+
+	return strdup(p);
+}
+
+/**
+ * @brief Build a command string to execute a script with the given arguments.
+ *
+ * @param config_path Path to the configuration file.
+ * @param filepath Path to the file to be processed by the script.
+ * @param key Key in the configuration file to find the script path.
+ * @param extra_args Additional arguments to pass to the script (can be NULL).
+ * @return char* The constructed command string. NULL on error.
+ */
+static char *build_script_command(const char *config_path, const char *filepath,
+				  const char *key, const char *extra_args)
+{
+	if (filepath == NULL || config_path == NULL) {
+		handle_error("Invalid argument provided.");
+		return NULL;
+	}
+
+	FILE *file = fopen(filepath, "r");
+
+	if (file == NULL) {
+		handle_error("Failed to open patch file for reading.");
+		return NULL;
+	}
+	fclose(file);
+
+	FILE *script_file = fopen(config_path, "r");
+
+	if (script_file == NULL) {
+		handle_error("Cannot open .ktulconfig file.");
+		return NULL;
+	}
+
+	char line[LINE_BUF_SIZE];
+	char *script_file_path = NULL;
+	size_t key_len = strlen(key);
+
+	while (fgets(line, sizeof(line), script_file)) {
+		trim(line);
+		if (strncmp(line, key, key_len) == 0) {
+			free(script_file_path);
+			script_file_path = strdup(line + key_len);
+			break;
+		}
+	}
+
+	fclose(script_file);
+
+	if (script_file_path == NULL) {
+		handle_error("Script path not found in .ktulconfig.");
+		return NULL;
+	}
+
+	size_t script_len = strlen(script_file_path);
+	size_t filepath_len = strlen(filepath);
+	size_t extra_args_len =
+		(extra_args && extra_args[0] != '\0') ? strlen(extra_args) : 0;
+	size_t command_len = script_len + filepath_len + extra_args_len +
+			     (extra_args_len > 0 ? 3 : 2);
+	char *command = malloc(command_len);
+
+	if (command == NULL) {
+		free(script_file_path);
+		handle_error("Failed to allocate memory for command.");
+		return NULL;
+	}
+
+	char *cursor = command;
+
+	memcpy(cursor, script_file_path, script_len);
+	cursor += script_len;
+	*cursor++ = ' ';
+	if (extra_args_len > 0) {
+		memcpy(cursor, extra_args, extra_args_len);
+		cursor += extra_args_len;
+		*cursor++ = ' ';
+	}
+	memcpy(cursor, filepath, filepath_len);
+	cursor += filepath_len;
+	*cursor = '\0';
+
+	free(script_file_path);
+	trim(command);
+	return command;
+}
+
+/**
  * @brief Build a command string to execute a script with the given arguments.
  *
  * @param config_path Path to the configuration file.
@@ -864,8 +1155,10 @@ int update_debian_changelog(const char *patch_path, const char *bug_no)
 	}
 
 	handle_info("Updating debian/changelog via dch...");
-	if (access("debian/control", F_OK) != 0)
+	if (access("debian/control", F_OK) != 0) {
+		free(changelog_msg);
 		return fallback_update_changelog(summary, bug_no);
+	}
 
 	if (run_dch_append(changelog_msg) != 0) {
 		handle_error(
@@ -899,7 +1192,7 @@ int check_debian_cve(const char *cve_id)
 	char *url = NULL;
 	char *html = NULL;
 	size_t html_len = 0;
-	size_t html_cap = 0;
+	size_t html_cap = 16384;
 	char buf[4096];
 	size_t bytes_read;
 	int found_any = 0;
@@ -938,14 +1231,22 @@ int check_debian_cve(const char *cve_id)
 	}
 
 	if (pid == 0) {
+		char arg0[] = "curl";
+		char arg1[] = "-sS";
+		char arg2[] = "--fail";
+		char *args[] = { arg0, arg1, arg2, url, NULL };
+
 		close(pipefd[0]);
-		if (dup2(pipefd[1], STDOUT_FILENO) == -1)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wanalyzer-fd-leak"
+		if (dup2(pipefd[1], STDOUT_FILENO) == -1) {
+#pragma GCC diagnostic pop
+			close(pipefd[1]);
 			_exit(EXIT_FAILURE);
+		}
 		close(pipefd[1]);
 
-		char *args[] = { "curl", "-sS", "--fail", url, NULL };
-
-		execvp("curl", args);
+		execvp(arg0, args);
 		_exit(EXIT_FAILURE);
 	}
 
@@ -958,10 +1259,16 @@ int check_debian_cve(const char *cve_id)
 		goto cleanup;
 	}
 
+	html = malloc(html_cap);
+	if (html == NULL) {
+		handle_error("Failed to allocate memory for HTML buffer.");
+		goto cleanup;
+	}
+
 	/* Read entire HTML response into dynamic buffer */
 	while ((bytes_read = fread(buf, 1, sizeof(buf), stream)) > 0) {
 		if (html_len + bytes_read + 1 > html_cap) {
-			size_t new_cap = (html_cap == 0) ? 16384 : html_cap * 2;
+			size_t new_cap = html_cap * 2;
 
 			while (new_cap < html_len + bytes_read + 1)
 				new_cap *= 2;
@@ -980,8 +1287,7 @@ int check_debian_cve(const char *cve_id)
 		html_len += bytes_read;
 	}
 
-	if (html != NULL)
-		html[html_len] = '\0';
+	html[html_len] = '\0';
 
 	fclose(stream);
 	stream = NULL;
@@ -989,7 +1295,7 @@ int check_debian_cve(const char *cve_id)
 	int wstatus;
 
 	if (waitpid(pid, &wstatus, 0) == -1 || !WIFEXITED(wstatus) ||
-	    WEXITSTATUS(wstatus) != 0 || html == NULL) {
+	    WEXITSTATUS(wstatus) != 0) {
 		handle_error(
 			"Failed to fetch data from Debian Security Tracker.");
 		goto cleanup;

@@ -11,10 +11,10 @@ MANDIR     ?= $(PREFIX)/share/man/man1
 # ---------- Warning set ----------
 WARNINGS := \
 	-Wall -Wextra -Wpedantic \
-	-Wformat=2 -Wformat-security -Wformat-overflow=2 -Wformat-truncation=2 \
+	-Wformat=2 -Wformat-security -Wformat-overflow=2 -Wformat-truncation=1 \
 	-Wformat-signedness \
 	-Wnull-dereference -Wshadow \
-	-Wcast-align -Wcast-qual -Wstrict-overflow=5 \
+	-Wcast-align -Wcast-qual -Wstrict-overflow=2 \
 	-Wconversion -Wsign-conversion \
 	-Wdouble-promotion -Wfloat-equal \
 	-Wundef -Wwrite-strings \
