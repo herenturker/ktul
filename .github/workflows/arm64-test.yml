@@ -1,0 +1,25 @@
+name: ARM64 Test
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify ARM64 architecture
+        run: |
+          uname -m
+          test "$(uname -m)" = "aarch64"
+
+      - name: Build with make
+        run: make
+
+      - name: Run tests
+        run: make test
