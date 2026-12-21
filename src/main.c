@@ -36,10 +36,6 @@ static void print_usage(void)
 	       "  -q, --quilt-import      Add --quilt-import flag\n"
 	       "  -C, --changelog         Add --changelog flag\n"
 	       "  -S, --cve-check <CVE-ID> Add --cve-check flag\n"
-	       "  -Q, --quiet             Add --quiet flag\n"
-	       "  -f, --config <file>     Specify a custom config file path\n"
-	       "  -o, --output <file>     Specify an output file for the command\n"
-	       "  -V, --verbose           Enable verbose output for debugging\n"
 	       "\n");
 }
 
@@ -65,20 +61,16 @@ int main(int argc, char *argv[])
 		{ "quilt-import", no_argument, 0, 'q' },
 		{ "changelog", no_argument, 0, 'C' },
 		{ "cve-check", required_argument, 0, 'S' },
-		{ "quiet", no_argument, 0, 'Q' },
 
 		/* Flags for general management */
 		{ "help", no_argument, 0, 'h' },
 		{ "version", no_argument, 0, 'v' },
-		{ "config", required_argument, 0, 'f' },
-		{ "output", required_argument, 0, 'o' },
-		{ "verbose", no_argument, 0, 'V' },
 		{ 0, 0, 0, 0 }
 	};
 
 	// Parse command-line options
-	while ((opt = getopt_long(argc, argv, "adncprhvtCD:b:q:S:Qf:o:V",
-				  long_options, NULL)) != -1) {
+	while ((opt = getopt_long(argc, argv, "adncprhvtCD:b:q:S", long_options,
+				  NULL)) != -1) {
 		switch (opt) {
 		case 'a':
 			flags |= FLAG_ANNOTATE;
@@ -124,17 +116,6 @@ int main(int argc, char *argv[])
 		case 'S':
 			flags |= FLAG_CVE_CHECK;
 			opts.cve_id = optarg;
-			break;
-		case 'f':
-			flags |= FLAG_CONFIG;
-			opts.config_path = optarg;
-			break;
-		case 'o':
-			flags |= FLAG_OUTPUT;
-			opts.output_path = optarg;
-			break;
-		case 'V':
-			flags |= FLAG_VERBOSE;
 			break;
 		default:
 			handle_error(
@@ -270,13 +251,6 @@ int main(int argc, char *argv[])
 		opts.flags = flags;
 		run_deb_pkg_management_command(config_path, &opts, patch_files,
 					       patch_count);
-	}
-
-	// Handle general management flags
-	if (flags & FLAG_CONFIG || flags & FLAG_OUTPUT ||
-	    flags & FLAG_VERBOSE) {
-		handle_warning(
-			"General management flags are not yet implemented.");
 	}
 
 	return EXIT_SUCCESS;
