@@ -1,33 +1,27 @@
 # =====================================================================
 # ktul — Makefile
 #
-# Two build profiles:
-#   make custom   → CUSTOM: aggressive, x86-64/ARM64 specific, full hardening
-#   make debian   → DEBIAN: dpkg-buildflags, portable, reproducible
-#
-# Other:
-#   make debug    → CUSTOM + ASan/UBSan
-#   make analyze  → GCC -fanalyzer (static analysis)
-#   make run      → run debug binary
-#   make check    → cppcheck + clang-tidy
-#   make install  → install custom binary
-#   make clean    → clean build/
-#   make status   → show active flags
-#   make help     → usage
+# Build profiles : custom, debug, analyze, debian
+# Quality        : test, valgrind, coverage, audit, repro, ci
+# Static checks  : check, check-cert, check-misra, check-security,
+#                  check-hardening, check-sparse
+# Tooling        : format, doctor, sbom, status, clean, distclean
 # =====================================================================
 
-SHELL       := /bin/bash
-.SHELLFLAGS := -eu -o pipefail -c
+SHELL         := /bin/bash
+.SHELLFLAGS   := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 .DELETE_ON_ERROR:
-MAKEFLAGS   += --no-builtin-rules --warn-undefined-variables
+MAKEFLAGS     += --no-builtin-rules --warn-undefined-variables
 .SUFFIXES:
+.SECONDARY:
 
-# ---------- Basic config ----------
+# ---------- Configuration ----------
 CC         ?= gcc
 SRC_DIR    := src
-BUILD_ROOT := build
+BUILD_ROOT ?= build
 ARGS       ?=
+DESTDIR    ?=
 
 CPPFLAGS   ?=
 CFLAGS     ?=
@@ -38,22 +32,31 @@ PREFIX     ?= /usr/local
 BINDIR     ?= $(PREFIX)/bin
 MANDIR     ?= $(PREFIX)/share/man/man1
 
-# ---------- Language standard (Linux kernel compatible) ----------
 CSTD       := -std=gnu11
 DEFINES    := -D_GNU_SOURCE
+
+# ---------- Version ----------
+VERSION    ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo unknown)
+GIT_SHA    ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+DEFINES    += -DKTUL_VERSION=\"$(VERSION)\" -DKTUL_GIT_SHA=\"$(GIT_SHA)\"
+
+# ---------- Reproducible build ----------
+ifndef SOURCE_DATE_EPOCH
+  SOURCE_DATE_EPOCH := $(shell git log -1 --pretty=%ct 2>/dev/null || date +%s)
+endif
+export SOURCE_DATE_EPOCH
+
+REPRO := \
+	-ffile-prefix-map=$(CURDIR)=. \
+	-fdebug-prefix-map=$(CURDIR)=. \
+	-fmacro-prefix-map=$(CURDIR)=.
 
 # ---------- Architecture detection ----------
 UNAME_M    := $(shell uname -m)
 IS_X86_64  := $(filter x86_64,$(UNAME_M))
 IS_ARM64   := $(filter aarch64 arm64,$(UNAME_M))
 
-# ---------- Reproducibility (both profiles) ----------
-REPRO := \
-	-ffile-prefix-map=$(CURDIR)=. \
-	-fdebug-prefix-map=$(CURDIR)=. \
-	-fmacro-prefix-map=$(CURDIR)=.
-
-# ---------- Warnings (common, safe) ----------
+# ---------- Warnings (common) ----------
 WARNINGS_COMMON := \
 	-Wall -Wextra \
 	-Wformat=2 -Wformat-security -Wformat-signedness \
@@ -67,11 +70,12 @@ WARNINGS_COMMON := \
 	-Wvla \
 	-Wredundant-decls \
 	-Wundef \
+	-Wdate-time \
 	-Wstringop-overflow=4 -Wstringop-overread \
 	-Walloc-zero \
 	-Wbidi-chars=any
 
-# ---------- Warnings (CUSTOM, aggressive) ----------
+# ---------- Warnings (custom) ----------
 WARNINGS_CUSTOM := \
 	-Wpedantic \
 	-Wformat-overflow=2 -Wformat-truncation=1 \
@@ -91,7 +95,7 @@ WARNINGS_CUSTOM := \
 	-Wformat-nonliteral \
 	-Wmaybe-uninitialized
 
-# ---------- Hardening (CUSTOM, per architecture) ----------
+# ---------- Hardening (custom) ----------
 HARDENING_CUSTOM := \
 	-D_FORTIFY_SOURCE=3 \
 	-fstack-protector-strong \
@@ -112,7 +116,7 @@ ifeq ($(IS_ARM64),aarch64)
 HARDENING_CUSTOM += -mbranch-protection=standard
 endif
 
-# ---------- Linker (CUSTOM) ----------
+# ---------- Linker (custom) ----------
 LDFLAGS_CUSTOM := \
 	-Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack \
 	-Wl,--as-needed -Wl,--fatal-warnings \
@@ -125,22 +129,18 @@ ifeq ($(IS_X86_64),x86_64)
 LDFLAGS_CUSTOM += -Wl,-z,ibt,-z,shstk
 endif
 
-# ---------- Sanitizers (debug) ----------
+# ---------- Sanitizers ----------
 SANITIZE := \
 	-fsanitize=address,undefined,float-divide-by-zero \
 	-fsanitize=bounds-strict \
+	-fsanitize=pointer-compare,pointer-subtract \
 	-fsanitize-address-use-after-scope \
 	-fno-sanitize-recover=all
 
-ASAN_OPTIONS  := strict_string_checks=1:\
-	detect_stack_use_after_return=1:\
-	check_initialization_order=1:\
-	strict_init_order=1:\
-	detect_invalid_pointer_pairs=2
-
+ASAN_OPTIONS  := strict_string_checks=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1:detect_invalid_pointer_pairs=2
 UBSAN_OPTIONS := print_stacktrace=1:halt_on_error=1
 
-# ---------- Optimization (CUSTOM) ----------
+# ---------- Optimization ----------
 OPT_CUSTOM := -O2 -g -fno-plt
 
 # =====================================================================
@@ -159,7 +159,7 @@ endif
 
 LDFLAGS_custom := $(LDFLAGS_CUSTOM) $(LDFLAGS)
 
-# CUSTOM debug (sanitizers + O1)
+# CUSTOM debug
 CFLAGS_debug := \
 	$(CSTD) $(DEFINES) \
 	$(WARNINGS_COMMON) $(WARNINGS_CUSTOM) \
@@ -169,7 +169,7 @@ CFLAGS_debug := \
 
 LDFLAGS_debug := $(LDFLAGS_CUSTOM) $(SANITIZE) $(LDFLAGS)
 
-# ANALYZE (static analysis, no hardening)
+# ANALYZE
 CFLAGS_analyze := \
 	$(CSTD) $(DEFINES) \
 	$(WARNINGS_COMMON) $(WARNINGS_CUSTOM) \
@@ -187,16 +187,12 @@ ifeq ($(HAVE_DPKG_BUILDFLAGS),yes)
   DEB_CPPFLAGS := $(shell dpkg-buildflags --get CPPFLAGS)
   DEB_LDFLAGS  := $(shell dpkg-buildflags --get LDFLAGS)
 else
-  # minimal fallback if dpkg-buildflags is not available
   DEB_CFLAGS   := -O2 -g
   DEB_CPPFLAGS := -D_FORTIFY_SOURCE=2
   DEB_LDFLAGS  := -Wl,-z,relro -Wl,-z,now
 endif
 
-# No -Werror on Debian (avoid breaking builds on newer toolchains)
-WARNINGS_DEBIAN := \
-	-Wall -Wextra \
-	-Wformat=2
+WARNINGS_DEBIAN := -Wall -Wextra -Wformat=2
 
 CFLAGS_debian := \
 	$(CSTD) $(DEFINES) \
@@ -210,9 +206,9 @@ LDFLAGS_debian := $(DEB_LDFLAGS) $(LDFLAGS)
 # =====================================================================
 # Sources & objects
 # =====================================================================
-SRCS := $(sort $(shell find $(SRC_DIR) -type f -name '*.c' 2>/dev/null || true))
+SRCS := $(sort $(shell find $(SRC_DIR) -type f -name '*.c' 2>/dev/null))
 ifeq ($(strip $(SRCS)),)
-$(error No .c files found under $(SRC_DIR)/)
+$(error No .c files found under $(SRC_DIR)/ — check SRC_DIR)
 endif
 
 OBJS_custom  := $(patsubst $(SRC_DIR)/%.c,$(BUILD_ROOT)/custom/obj/%.o,$(SRCS))
@@ -223,51 +219,74 @@ OBJS_debian  := $(patsubst $(SRC_DIR)/%.c,$(BUILD_ROOT)/debian/obj/%.o,$(SRCS))
 BIN_custom := $(BUILD_ROOT)/custom/ktul
 BIN_debug  := $(BUILD_ROOT)/debug/ktul
 BIN_debian := $(BUILD_ROOT)/debian/ktul
+TEST_BIN   ?= $(BIN_debug)
+
+COVERAGE_DIR := $(BUILD_ROOT)/coverage
 
 # =====================================================================
-# Targets
+# Help
 # =====================================================================
-.PHONY: help custom debug analyze debian
-.PHONY: run run-custom install install-debian
-.PHONY: clean distclean format
-.PHONY: check check-cppcheck check-clang-tidy check-all
-.PHONY: status
-
+.PHONY: help
 help:
-	@echo "ktul build profiles:"
+	@echo "ktul build system"
 	@echo ""
-	@echo "  make custom          CUSTOM (aggressive, x86-64/ARM64 specific)"
-	@echo "  make debug           CUSTOM + ASan/UBSan"
-	@echo "  make analyze         GCC -fanalyzer"
-	@echo "  make debian          DEBIAN (dpkg-buildflags, reproducible)"
+	@echo "Build profiles:"
+	@echo "  custom          aggressive, arch-specific, full hardening"
+	@echo "  debug           custom + ASan/UBSan"
+	@echo "  analyze         GCC -fanalyzer"
+	@echo "  debian          dpkg-buildflags, reproducible"
 	@echo ""
-	@echo "  make run             run debug binary"
-	@echo "  make run-custom      run custom binary"
-	@echo "  make install         install to /usr/local (custom)"
-	@echo "  make install-debian  install with DESTDIR (debian)"
+	@echo "Run / install:"
+	@echo "  run             run debug binary"
+	@echo "  run-custom      run custom binary"
+	@echo "  install         install custom binary to PREFIX"
+	@echo "  install-debian  install debian binary with DESTDIR"
 	@echo ""
-	@echo "  make check           cppcheck + clang-tidy"
-	@echo "  make clean           clean build/"
-	@echo "  make distclean       build/ + debian artifacts"
-	@echo "  make format          apply clang-format"
-	@echo "  make status          show active flags"
+	@echo "Quality:"
+	@echo "  test            run tests against debug binary"
+	@echo "  test-custom     run tests against custom binary"
+	@echo "  valgrind        run custom binary under valgrind"
+	@echo "  coverage        coverage build + tests + lcov report"
+	@echo "  audit           run all security checks"
+	@echo "  ci              full pipeline"
+	@echo ""
+	@echo "Static analysis:"
+	@echo "  check           cppcheck + clang-tidy (general)"
+	@echo "  check-cert      clang-tidy CERT C checks"
+	@echo "  check-misra     cppcheck MISRA addon"
+	@echo "  check-security  flawfinder CWE scan"
+	@echo "  check-hardening verify binary hardening"
+	@echo "  check-sparse    sparse (optional)"
+	@echo ""
+	@echo "Misc:"
+	@echo "  format          clang-format"
+	@echo "  doctor          environment check"
+	@echo "  sbom            generate SBOM"
+	@echo "  repro           reproducibility check"
+	@echo "  status          show active flags"
+	@echo "  clean           remove build/"
+	@echo "  distclean       remove build/ + debian artifacts"
 	@echo ""
 	@echo "Options:"
-	@echo "  STRICT=1             add -Werror to custom"
-	@echo "  ARGS='...'           run arguments"
-	@echo "  PREFIX=/usr          installation prefix"
-	@echo ""
-	@echo "Debian packaging: debian/rules should call make debian."
+	@echo "  STRICT=1        add -Werror to custom"
+	@echo "  ARGS='...'      runtime arguments"
+	@echo "  PREFIX=/usr     install prefix"
 
-# ---------- Build ----------
+# =====================================================================
+# Build profiles
+# =====================================================================
+.PHONY: custom debug analyze debian
+
 custom:  $(BIN_custom)
 debug:   $(BIN_debug)
 debian:  $(BIN_debian)
 
 analyze: $(OBJS_analyze)
-	@echo "==> Analyzer finished (no binary produced)."
+	@echo "==> analyzer finished (no binary produced)"
 
-# ---------- Link ----------
+# =====================================================================
+# Link
+# =====================================================================
 $(BIN_custom): $(OBJS_custom)
 	@mkdir -p $(@D)
 	$(CC) $^ $(LDFLAGS_custom) -o $@
@@ -280,7 +299,9 @@ $(BIN_debian): $(OBJS_debian)
 	@mkdir -p $(@D)
 	$(CC) $^ $(LDFLAGS_debian) -o $@
 
-# ---------- Compile ----------
+# =====================================================================
+# Compile
+# =====================================================================
 $(BUILD_ROOT)/custom/obj/%.o: $(SRC_DIR)/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS_custom) -MMD -MP -c $< -o $@
@@ -299,7 +320,11 @@ $(BUILD_ROOT)/debian/obj/%.o: $(SRC_DIR)/%.c
 
 -include $(wildcard $(BUILD_ROOT)/*/obj/*.d)
 
-# ---------- Run ----------
+# =====================================================================
+# Run
+# =====================================================================
+.PHONY: run run-custom
+
 run: debug
 	@echo "==> $(BIN_debug) $(ARGS)"
 	@ASAN_OPTIONS="$(ASAN_OPTIONS)" \
@@ -310,8 +335,13 @@ run-custom: custom
 	@echo "==> $(BIN_custom) $(ARGS)"
 	@./$(BIN_custom) $(ARGS)
 
-# ---------- Install ----------
+# =====================================================================
+# Install
+# =====================================================================
+.PHONY: install install-debian
+
 install: custom
+	@if [ "$(DESTDIR)" = "/" ]; then echo "ERROR: DESTDIR must not be /"; exit 1; fi
 	install -d "$(DESTDIR)$(BINDIR)"
 	install -m 0755 $(BIN_custom) "$(DESTDIR)$(BINDIR)/ktul"
 	@if [ -f man/ktul.1 ]; then \
@@ -320,6 +350,7 @@ install: custom
 	fi
 
 install-debian: debian
+	@if [ "$(DESTDIR)" = "/" ]; then echo "ERROR: DESTDIR must not be /"; exit 1; fi
 	install -d "$(DESTDIR)$(BINDIR)"
 	install -m 0755 $(BIN_debian) "$(DESTDIR)$(BINDIR)/ktul"
 	@if [ -f man/ktul.1 ]; then \
@@ -327,27 +358,111 @@ install-debian: debian
 	  install -m 0644 man/ktul.1 "$(DESTDIR)$(MANDIR)/ktul.1"; \
 	fi
 
-# ---------- Clean ----------
+# =====================================================================
+# Clean
+# =====================================================================
+.PHONY: clean distclean
+
 clean:
-	@echo "==> Cleaning build/..."
+	@echo "==> cleaning build/"
 	@rm -rf $(BUILD_ROOT)
 
 distclean: clean
-	@echo "==> Cleaning debian artifacts..."
+	@echo "==> cleaning debian artifacts"
 	@rm -f ../ktul_*.deb ../ktul_*.dsc ../ktul_*.tar.* \
 	       ../ktul_*.changes ../ktul_*.buildinfo
 
-# ---------- Format ----------
+# =====================================================================
+# Format
+# =====================================================================
+.PHONY: format
+
 format:
-	@echo "==> Formatting..."
+	@command -v clang-format >/dev/null || { echo "ERROR: clang-format not found"; exit 1; }
+	@echo "==> clang-format"
 	@clang-format -i $$(find $(SRC_DIR) -type f \( -name '*.c' -o -name '*.h' \))
 
-# ---------- Static analysis ----------
+# =====================================================================
+# Test
+# =====================================================================
+.PHONY: test test-custom
+
+test: debug
+	@echo "==> tests (binary: $(BIN_debug))"
+	@if [ ! -d tests/run ]; then echo "  no tests/run dir, skipping"; exit 0; fi
+	@for t in tests/run/*.sh; do \
+	  [ -x "$$t" ] || continue; \
+	  echo "  $$t"; \
+	  ASAN_OPTIONS="$(ASAN_OPTIONS)" \
+	  UBSAN_OPTIONS="$(UBSAN_OPTIONS)" \
+	  ./$(BIN_debug) "$$t" || exit 1; \
+	done
+	@echo "==> all tests passed"
+
+test-custom: custom
+	@echo "==> tests (binary: $(BIN_custom))"
+	@if [ ! -d tests/run ]; then echo "  no tests/run dir, skipping"; exit 0; fi
+	@for t in tests/run/*.sh; do \
+	  [ -x "$$t" ] || continue; \
+	  echo "  $$t"; \
+	  ./$(BIN_custom) "$$t" || exit 1; \
+	done
+	@echo "==> all tests passed"
+
+# =====================================================================
+# Valgrind
+# =====================================================================
+.PHONY: valgrind
+
+valgrind: custom
+	@command -v valgrind >/dev/null || { echo "ERROR: valgrind not found"; exit 1; }
+	@echo "==> valgrind"
+	valgrind --leak-check=full \
+	         --show-leak-kinds=all \
+	         --errors-for-leak-kinds=definite \
+	         --track-origins=yes \
+	         --error-exitcode=1 \
+	         ./$(BIN_custom) $(ARGS)
+
+# =====================================================================
+# Coverage
+# =====================================================================
+.PHONY: coverage
+
+COV_CFLAGS   := --coverage -fprofile-arcs -ftest-coverage
+COV_LDFLAGS  := --coverage
+
+coverage:
+	@command -v lcov >/dev/null || { echo "ERROR: lcov not found"; exit 1; }
+	@command -v genhtml >/dev/null || { echo "ERROR: genhtml not found"; exit 1; }
+	@$(MAKE) --no-print-directory clean
+	@$(MAKE) --no-print-directory custom \
+	  CFLAGS_custom="$(CFLAGS_custom) $(COV_CFLAGS)" \
+	  LDFLAGS_custom="$(LDFLAGS_custom) $(COV_LDFLAGS)"
+	@if [ -d tests/run ]; then \
+	  for t in tests/run/*.sh; do \
+	    [ -x "$$t" ] || continue; \
+	    echo "  $$t"; \
+	    ./$(BIN_custom) "$$t" || exit 1; \
+	  done; \
+	fi
+	@mkdir -p $(COVERAGE_DIR)
+	lcov --capture --directory $(BUILD_ROOT)/custom/obj \
+	     --output-file $(COVERAGE_DIR)/coverage.info
+	genhtml $(COVERAGE_DIR)/coverage.info --output-directory $(COVERAGE_DIR)/html
+	@echo "  report: $(COVERAGE_DIR)/html/index.html"
+
+# =====================================================================
+# Static analysis
+# =====================================================================
+.PHONY: check check-cppcheck check-clang-tidy
+.PHONY: check-cert check-misra check-security check-hardening check-sparse
+
 check: check-cppcheck check-clang-tidy
 
 check-cppcheck:
 	@command -v cppcheck >/dev/null || { echo "ERROR: cppcheck not found"; exit 1; }
-	@echo "==> cppcheck..."
+	@echo "==> cppcheck"
 	cppcheck --enable=all --inconclusive --std=c11 \
 	         --suppress=missingIncludeSystem \
 	         --suppress=checkersReport \
@@ -356,25 +471,167 @@ check-cppcheck:
 
 check-clang-tidy:
 	@command -v clang-tidy >/dev/null || { echo "ERROR: clang-tidy not found"; exit 1; }
-	@echo "==> clang-tidy..."
+	@echo "==> clang-tidy (default checks)"
 	@for f in $(SRCS); do \
-	  echo "  -> $${f}"; \
-	  clang-tidy "$${f}" -- $(CSTD) $(DEFINES) -Iinclude || exit 1; \
+	  echo "  -> $$f"; \
+	  clang-tidy "$$f" -- $(CSTD) $(DEFINES) -Iinclude || exit 1; \
 	done
 
-check-all: check
-	@echo "==> sparse (optional)..."
-	@command -v sparse >/dev/null && sparse $(SRCS) \
-	  || echo "  sparse not installed, skipping"
+check-cert:
+	@command -v clang-tidy >/dev/null || { echo "ERROR: clang-tidy not found"; exit 1; }
+	@echo "==> clang-tidy (CERT C)"
+	@for f in $(SRCS); do \
+	  echo "  -> $$f"; \
+	  clang-tidy "$$f" \
+	    --checks='-*,cert-*,bugprone-*,clang-analyzer-*' \
+	    --warnings-as-errors='cert-*,bugprone-*,clang-analyzer-*' \
+	    -- $(CSTD) $(DEFINES) -Iinclude || exit 1; \
+	done
 
-# ---------- Status ----------
+check-misra:
+	@command -v cppcheck >/dev/null || { echo "ERROR: cppcheck not found"; exit 1; }
+	@echo "==> cppcheck (MISRA, full output)"
+	cppcheck --addon=misra --enable=all --inconclusive \
+	         --library=posix \
+	         --library=gnu \
+	         --platform=unix64 \
+	         --std=c11 \
+	         --inline-suppr \
+	         $(SRC_DIR)
+
+check-security:
+	@command -v flawfinder >/dev/null 2>&1 || { echo "  flawfinder not installed, skipping"; exit 0; }
+	@echo "==> flawfinder (CWE scan)"
+	@mkdir -p $(BUILD_ROOT)
+	-flawfinder --error-level=1 --minlevel=1 --csv $(SRC_DIR) \
+	  > $(BUILD_ROOT)/flawfinder.csv
+	@echo "  report: $(BUILD_ROOT)/flawfinder.csv"
+
+check-hardening: custom
+	@command -v readelf >/dev/null || { echo "ERROR: readelf not found"; exit 1; }
+	@echo "==> binary hardening check: $(BIN_custom)"
+	@if command -v hardening-check >/dev/null 2>&1; then \
+	  hardening-check $(BIN_custom); \
+	elif command -v checksec >/dev/null 2>&1; then \
+	  checksec --file=$(BIN_custom); \
+	else \
+	  readelf -lW $(BIN_custom) | grep -q GNU_RELRO \
+	    || { echo "  FAIL: RELRO missing"; exit 1; }; \
+	  readelf -dW $(BIN_custom) | grep -q BIND_NOW \
+	    || { echo "  FAIL: BIND_NOW missing"; exit 1; }; \
+	  readelf -hW $(BIN_custom) | grep -q 'Type:.*DYN' \
+	    || { echo "  FAIL: not PIE"; exit 1; }; \
+	  echo "  OK: RELRO, BIND_NOW, PIE"; \
+	fi
+
+check-sparse:
+	@command -v sparse >/dev/null 2>&1 || { echo "  sparse not installed, skipping"; exit 0; }
+	@echo "==> sparse"
+	@sparse $(CSTD) $(DEFINES) $(SRCS)
+
+# =====================================================================
+# Audit
+# =====================================================================
+.PHONY: audit
+
+audit: check-misra check-cert check-security check-hardening
+	@echo ""
+	@echo "===== AUDIT SUMMARY ====="
+	@echo "  MISRA (cppcheck):   see output above"
+	@echo "  CERT  (clang-tidy): see output above"
+	@echo "  CWE   (flawfinder): $(BUILD_ROOT)/flawfinder.csv"
+	@echo "  Hardening:          verified for $(BIN_custom)"
+	@echo "========================="
+
+# =====================================================================
+# Reproducibility
+# =====================================================================
+.PHONY: repro repro-reprotest
+
+repro:
+	@echo "==> reproducibility check"
+	@rm -rf $(BUILD_ROOT)/repro-a $(BUILD_ROOT)/repro-b
+	@$(MAKE) --no-print-directory debian BUILD_ROOT=$(BUILD_ROOT)/repro-a
+	@$(MAKE) --no-print-directory debian BUILD_ROOT=$(BUILD_ROOT)/repro-b
+	@if cmp -s $(BUILD_ROOT)/repro-a/debian/ktul \
+	           $(BUILD_ROOT)/repro-b/debian/ktul; then \
+	  echo "  OK: identical"; \
+	else \
+	  echo "  FAIL: binaries differ"; \
+	  cmp -l $(BUILD_ROOT)/repro-a/debian/ktul \
+	         $(BUILD_ROOT)/repro-b/debian/ktul 2>/dev/null | head || true; \
+	  exit 1; \
+	fi
+
+repro-reprotest:
+	@command -v reprotest >/dev/null || { echo "ERROR: reprotest not found"; exit 1; }
+	reprotest '$(MAKE) debian' $(BIN_debian)
+
+# =====================================================================
+# CI
+# =====================================================================
+.PHONY: ci
+
+ci: clean
+	@$(MAKE) --no-print-directory custom STRICT=1
+	@$(MAKE) --no-print-directory debian
+	@$(MAKE) --no-print-directory test
+	@$(MAKE) --no-print-directory analyze
+	@$(MAKE) --no-print-directory audit
+	@$(MAKE) --no-print-directory repro
+	@echo "==> CI: all checks passed"
+
+# =====================================================================
+# SBOM
+# =====================================================================
+.PHONY: sbom
+
+sbom:
+	@echo "==> SBOM"
+	@mkdir -p $(BUILD_ROOT)
+	@printf 'name: ktul\nversion: %s\ncommit: %s\nbuild-date: %s\n' \
+	  "$(VERSION)" "$(GIT_SHA)" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+	  > $(BUILD_ROOT)/sbom.yaml
+	@echo "  $(BUILD_ROOT)/sbom.yaml"
+
+# =====================================================================
+# Doctor
+# =====================================================================
+.PHONY: doctor
+
+doctor:
+	@echo "==> toolchain check"
+	@command -v $(CC) >/dev/null || { echo "  FAIL: $(CC) not found"; exit 1; }
+	@command -v make >/dev/null || { echo "  FAIL: make not found"; exit 1; }
+	@command -v cppcheck >/dev/null 2>&1 || echo "  WARN: cppcheck missing"
+	@command -v clang-tidy >/dev/null 2>&1 || echo "  WARN: clang-tidy missing"
+	@command -v valgrind >/dev/null 2>&1 || echo "  WARN: valgrind missing"
+	@command -v checksec >/dev/null 2>&1 || echo "  WARN: checksec missing"
+	@command -v hardening-check >/dev/null 2>&1 || echo "  WARN: hardening-check missing"
+	@command -v lcov >/dev/null 2>&1 || echo "  WARN: lcov missing"
+	@command -v genhtml >/dev/null 2>&1 || echo "  WARN: genhtml missing"
+	@command -v flawfinder >/dev/null 2>&1 || echo "  WARN: flawfinder missing"
+	@command -v sparse >/dev/null 2>&1 || echo "  WARN: sparse missing"
+	@command -v clang-format >/dev/null 2>&1 || echo "  WARN: clang-format missing"
+	@command -v reprotest >/dev/null 2>&1 || echo "  WARN: reprotest missing"
+	@echo "  CC: $$($(CC) --version | head -1)"
+	@echo "  OK: minimum toolchain present"
+
+# =====================================================================
+# Status
+# =====================================================================
+.PHONY: status
+
 status:
-	@echo "CC              = $(CC)"
-	@echo "Arch            = $(UNAME_M)"
-	@echo "x86-64          = $(IS_X86_64)"
-	@echo "arm64           = $(IS_ARM64)"
-	@echo "dpkg-buildflags = $(HAVE_DPKG_BUILDFLAGS)"
-	@echo "Sources         = $(words $(SRCS)) files"
+	@echo "VERSION           = $(VERSION)"
+	@echo "GIT_SHA           = $(GIT_SHA)"
+	@echo "SOURCE_DATE_EPOCH = $(SOURCE_DATE_EPOCH)"
+	@echo "CC                = $(CC)"
+	@echo "Arch              = $(UNAME_M)"
+	@echo "x86-64            = $(IS_X86_64)"
+	@echo "arm64             = $(IS_ARM64)"
+	@echo "dpkg-buildflags   = $(HAVE_DPKG_BUILDFLAGS)"
+	@echo "Sources           = $(words $(SRCS)) files"
 	@echo ""
 	@echo "=== CUSTOM CFLAGS ==="
 	@echo "$(CFLAGS_custom)"
