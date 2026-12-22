@@ -414,9 +414,10 @@ test: debug
 	@for t in tests/run/*.sh; do \
 	  [ -x "$$t" ] || continue; \
 	  echo "  $$t"; \
+	  KTUL_BIN="$(CURDIR)/$(BIN_debug)" \
 	  ASAN_OPTIONS="$(ASAN_OPTIONS)" \
 	  UBSAN_OPTIONS="$(UBSAN_OPTIONS)" \
-	  ./$(BIN_debug) "$$t" || exit 1; \
+	  "$$t" || exit 1; \
 	done
 	@echo "==> all tests passed"
 
@@ -426,7 +427,8 @@ test-custom: custom
 	@for t in tests/run/*.sh; do \
 	  [ -x "$$t" ] || continue; \
 	  echo "  $$t"; \
-	  ./$(BIN_custom) "$$t" || exit 1; \
+	  KTUL_BIN="$(CURDIR)/$(BIN_custom)" \
+	  "$$t" || exit 1; \
 	done
 	@echo "==> all tests passed"
 
