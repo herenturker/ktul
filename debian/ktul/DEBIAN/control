@@ -1,8 +1,8 @@
 Package: ktul
-Version: 0.2.1-1
+Version: 0.3.0-1
 Architecture: amd64
 Maintainer: Habil Eren Türker <habilerenturker@hotmail.com>
-Installed-Size: 48
+Installed-Size: 67
 Depends: libc6 (>= 2.38), git
 Section: devel
 Priority: optional
