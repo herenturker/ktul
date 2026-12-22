@@ -3,26 +3,80 @@ name: x86-64 Test
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: x86-64-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cppcheck clang-tidy valgrind lcov flawfinder \
+            devscripts dpkg-dev
 
       - name: Verify x86-64 architecture
         run: |
           uname -m
           test "$(uname -m)" = "x86_64"
 
-      - name: Build with make
-        run: make
+      - name: Build (aggressive, -Werror)
+        run: make custom STRICT=1
 
-      - name: Run tests
+      - name: Build (sanitizers)
+        run: make debug
+
+      - name: Run test suite
         run: make test
 
-      - name: Run analysis
+      - name: Static analysis
         run: make analyze
+
+      - name: Hardening check
+        run: make check-hardening
+
+      - name: Valgrind
+        run: make valgrind
+
+      - name: CWE audit
+        run: make check-security
+
+      - name: CERT C (informational)
+        continue-on-error: true
+        run: make check-cert
+
+      - name: MISRA C (informational)
+        continue-on-error: true
+        run: make check-misra
+
+      - name: Reproducibility
+        run: make repro
+
+      - name: Coverage
+        run: make coverage
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-x86-64
+          path: build/coverage/html/
+          retention-days: 7
+          if-no-files-found: warn
