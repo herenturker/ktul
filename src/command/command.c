@@ -18,6 +18,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include <limits.h>
 
 const char *command_git = "git send-email \\\n";
 
@@ -88,71 +89,83 @@ static int fallback_update_changelog(const char *summary, const char *bug_no)
 	struct tm *tm_info = localtime(&now);
 
 	if (in == NULL || out == NULL || tm_info == NULL) {
-		if (in)
-			fclose(in);
-		if (out)
-			fclose(out);
+		if (in) {
+			CHECK_IO(fclose(in));
+		}
+		if (out) {
+			CHECK_IO(fclose(out));
+		}
 		return -1;
 	}
 
 	/* RFC-2822 date format required by Debian Policy */
-	strftime(date_buf, sizeof(date_buf), "%a, %d %b %Y %H:%M:%S %z",
-		 tm_info);
+	CHECK_STRFTIME(date_buf, sizeof(date_buf), "%a, %d %b %Y %H:%M:%S %z",
+		       tm_info);
 
 	if (fgets(first_line, sizeof(first_line), in) == NULL) {
-		fclose(in);
-		fclose(out);
+		CHECK_IO(fclose(in));
+		CHECK_IO(fclose(out));
 		return -1;
 	}
 
 	if (strstr(first_line, "UNRELEASED") != NULL) {
 		/* Append bullet under existing UNRELEASED block */
-		fputs(first_line, out);
+		CHECK_IO(fputs(first_line, out));
 		while (fgets(line, sizeof(line), in) != NULL) {
 			if (strncmp(line, " -- ", 4) == 0) {
-				if (bug_no != NULL && bug_no[0] != '\0')
-					fprintf(out, "  * %s (Closes: #%s)\n\n",
-						summary, bug_no);
-				else
-					fprintf(out, "  * %s\n\n", summary);
-				fputs(line, out);
+				if (bug_no != NULL && bug_no[0] != '\0') {
+					CHECK_IO(fprintf(
+						out, "  * %s (Closes: #%s)\n\n",
+						summary, bug_no));
+				} else {
+					CHECK_IO(fprintf(out, "  * %s\n\n",
+							 summary));
+				}
+				CHECK_IO(fputs(line, out));
 				break;
 			}
-			fputs(line, out);
+			CHECK_IO(fputs(line, out));
 		}
-		while (fgets(line, sizeof(line), in) != NULL)
-			fputs(line, out);
+		while (fgets(line, sizeof(line), in) != NULL) {
+			CHECK_IO(fputs(line, out));
+		}
 	} else {
 		/* Parse "linux (6.12.121-1) trixie; urgency=medium" and bump -1 -> -2 */
 		char pkg[64] = "linux";
 		char ver[64] = "0.0.0";
 		int rev = 1;
 
+		// NOLINTNEXTLINE(cert-err34-c) -- sscanf return IS checked (==3)
 		if (sscanf(first_line, "%63s (%63[^-)-]-%d)", pkg, ver, &rev) ==
-		    3)
+		    3) {
 			rev++;
+		}
 
-		fprintf(out, "%s (%s-%d) UNRELEASED; urgency=medium\n\n", pkg,
-			ver, rev);
-		if (bug_no != NULL && bug_no[0] != '\0')
-			fprintf(out, "  * %s (Closes: #%s)\n\n", summary,
-				bug_no);
-		else
-			fprintf(out, "  * %s\n\n", summary);
+		CHECK_IO(fprintf(out,
+				 "%s (%s-%d) UNRELEASED; urgency=medium\n\n",
+				 pkg, ver, rev));
+		if (bug_no != NULL && bug_no[0] != '\0') {
+			CHECK_IO(fprintf(out, "  * %s (Closes: #%s)\n\n",
+					 summary, bug_no));
+		} else {
+			CHECK_IO(fprintf(out, "  * %s\n\n", summary));
+		}
 
 		const char *name = getenv("DEBFULLNAME");
 		const char *email = getenv("DEBEMAIL");
 
-		fprintf(out, " -- %s <%s>  %s\n\n", name ? name : "AUTHOR_NAME",
-			email ? email : "AUTHOR_EMAIL", date_buf);
+		CHECK_IO(fprintf(out, " -- %s <%s>  %s\n\n",
+				 name ? name : "AUTHOR_NAME",
+				 email ? email : "AUTHOR_EMAIL", date_buf));
 
-		fputs(first_line, out);
-		while (fgets(line, sizeof(line), in) != NULL)
-			fputs(line, out);
+		CHECK_IO(fputs(first_line, out));
+		while (fgets(line, sizeof(line), in) != NULL) {
+			CHECK_IO(fputs(line, out));
+		}
 	}
 
-	fclose(in);
-	fclose(out);
+	CHECK_IO(fclose(in));
+	CHECK_IO(fclose(out));
 	return rename("debian/changelog.tmp", "debian/changelog");
 }
 
@@ -165,23 +178,28 @@ static int run_quilt_push(void)
 {
 	pid_t pid = fork();
 
-	if (pid < 0)
+	if (pid < 0) {
 		return -1;
+	}
 
 	if (pid == 0) {
 		char cmd[] = "quilt";
 		char sub[] = "push";
 		char *args[] = { cmd, sub, NULL };
 
-		setenv("QUILT_PATCHES", "debian/patches", 1);
+		if (setenv("QUILT_PATCHES", "debian/patches", 1) != 0) {
+			_exit(EXIT_FAILURE);
+		}
+
 		execvp("quilt", args);
 		_exit(EXIT_FAILURE);
 	}
 
 	int wstatus;
 
-	if (waitpid(pid, &wstatus, 0) == -1)
+	if (waitpid(pid, &wstatus, 0) == -1) {
 		return -1;
+	}
 
 	return (WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0) ? 0 : -1;
 }
@@ -195,8 +213,9 @@ static int run_dch_append(const char *entry_msg)
 {
 	pid_t pid = fork();
 
-	if (pid < 0)
+	if (pid < 0) {
 		return -1;
+	}
 
 	if (pid == 0) {
 		char cmd[] = "dch";
@@ -210,8 +229,9 @@ static int run_dch_append(const char *entry_msg)
 
 	int wstatus;
 
-	if (waitpid(pid, &wstatus, 0) == -1)
+	if (waitpid(pid, &wstatus, 0) == -1) {
 		return -1;
+	}
 
 	return (WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0) ? 0 : -1;
 }
@@ -253,7 +273,7 @@ static void decode_mime_utf8(const char *src, char *dst, size_t dst_size)
 		return;
 	}
 
-	snprintf(dst, dst_size, "%s", src);
+	CHECK_SNPRINTF(dst, dst_size, "%s", src);
 }
 
 /**
@@ -267,11 +287,13 @@ static char *extract_clean_subject(const char *raw_subject)
 	const char *p = raw_subject;
 	const char *bracket_end = strchr(p, ']');
 
-	if (bracket_end != NULL && *(bracket_end + 1) != '\0')
+	if (bracket_end != NULL && *(bracket_end + 1) != '\0') {
 		p = bracket_end + 1;
+	}
 
-	while (*p == ' ' || *p == '\t')
+	while (*p == ' ' || *p == '\t') {
 		p++;
+	}
 
 	return strdup(p);
 }
@@ -299,7 +321,7 @@ static char *build_script_command(const char *config_path, const char *filepath,
 		handle_error("Failed to open patch file for reading.");
 		return NULL;
 	}
-	fclose(file);
+	CHECK_IO(fclose(file));
 
 	FILE *script_file = fopen(config_path, "r");
 
@@ -321,7 +343,7 @@ static char *build_script_command(const char *config_path, const char *filepath,
 		}
 	}
 
-	fclose(script_file);
+	CHECK_IO(fclose(script_file));
 
 	if (script_file_path == NULL) {
 		handle_error("Script path not found in .ktulconfig.");
@@ -334,7 +356,7 @@ static char *build_script_command(const char *config_path, const char *filepath,
 		(extra_args && extra_args[0] != '\0') ? strlen(extra_args) : 0;
 	size_t command_len = script_len + filepath_len + extra_args_len +
 			     (extra_args_len > 0 ? 3 : 2);
-	char *command = malloc(command_len);
+	char *command = (char *)malloc(command_len);
 
 	if (command == NULL) {
 		free(script_file_path);
@@ -344,15 +366,15 @@ static char *build_script_command(const char *config_path, const char *filepath,
 
 	char *cursor = command;
 
-	memcpy(cursor, script_file_path, script_len);
+	(void)memcpy(cursor, script_file_path, script_len);
 	cursor += script_len;
 	*cursor++ = ' ';
 	if (extra_args_len > 0) {
-		memcpy(cursor, extra_args, extra_args_len);
+		(void)memcpy(cursor, extra_args, extra_args_len);
 		cursor += extra_args_len;
 		*cursor++ = ' ';
 	}
-	memcpy(cursor, filepath, filepath_len);
+	(void)memcpy(cursor, filepath, filepath_len);
 	cursor += filepath_len;
 	*cursor = '\0';
 
@@ -383,11 +405,12 @@ char *create_email_send_command(const char *email_list, const char *file,
 		strlen(command_git) + strlen(email_list) + strlen(file) + 1;
 
 	for (size_t i = 0; i < NUM_SEND_FLAGS; i++) {
-		if (flags & send_flags[i].bit)
+		if (flags & send_flags[i].bit) {
 			total_len += strlen(send_flags[i].str);
+		}
 	}
 
-	char *full_command = malloc(total_len);
+	char *full_command = (char *)malloc(total_len);
 
 	if (!full_command) {
 		handle_error("Failed to allocate memory for full command.");
@@ -397,21 +420,21 @@ char *create_email_send_command(const char *email_list, const char *file,
 	char *cursor = full_command;
 	size_t part_len = strlen(command_git);
 
-	memcpy(cursor, command_git, part_len);
+	(void)memcpy(cursor, command_git, part_len);
 	cursor += part_len;
 	for (size_t i = 0; i < NUM_SEND_FLAGS; i++) {
 		if (flags & send_flags[i].bit) {
 			part_len = strlen(send_flags[i].str);
-			memcpy(cursor, send_flags[i].str, part_len);
+			(void)memcpy(cursor, send_flags[i].str, part_len);
 			cursor += part_len;
 		}
 	}
 
 	part_len = strlen(email_list);
-	memcpy(cursor, email_list, part_len);
+	(void)memcpy(cursor, email_list, part_len);
 	cursor += part_len;
 	part_len = strlen(file);
-	memcpy(cursor, file, part_len);
+	(void)memcpy(cursor, file, part_len);
 	cursor += part_len;
 	*cursor = '\0';
 
@@ -430,8 +453,9 @@ char *create_email_send_command(const char *email_list, const char *file,
 char *get_recipients_command(const char *config_path, const char *filepath,
 			     uint32_t flags)
 {
-	if (!(flags & FLAG_GET_RECIPIENTS))
+	if (!(flags & FLAG_GET_RECIPIENTS)) {
 		return NULL;
+	}
 
 	return build_script_command(config_path, filepath,
 				    "MAINTAINER_PATH=", NULL);
@@ -448,8 +472,9 @@ char *get_recipients_command(const char *config_path, const char *filepath,
 char *check_patch_command(const char *config_path, const char *filepath,
 			  uint32_t flags)
 {
-	if (!(flags & FLAG_CHECKPATCH))
+	if (!(flags & FLAG_CHECKPATCH)) {
 		return NULL;
+	}
 
 	return build_script_command(config_path, filepath, "CHECKPATCH_PATH=",
 				    "--strict --codespell --subjective");
@@ -464,8 +489,9 @@ char *check_patch_command(const char *config_path, const char *filepath,
  */
 int run_virtual_testing_command(const char *config_path, uint32_t flags)
 {
-	if (!(flags & FLAG_VIRTUAL_TESTING))
+	if (!(flags & FLAG_VIRTUAL_TESTING)) {
 		return 0;
+	}
 
 	if (config_path == NULL) {
 		handle_error(
@@ -494,7 +520,7 @@ int run_virtual_testing_command(const char *config_path, uint32_t flags)
 	    strcmp(virtual_config_status, "Y\n") == 0) {
 		handle_info("Virtual testing with DEFAULT CONFIG.");
 		handle_info("Default virtual testing configuration:");
-		fprintf(stdout, "%s\n", default_virtual_configuration);
+		(void)fprintf(stdout, "%s\n", default_virtual_configuration);
 
 		proceed = handle_question(
 			"Do you want to proceed with this configuration? (Press Enter to continue or Ctrl+C to cancel): ");
@@ -536,12 +562,13 @@ int run_virtual_testing_command(const char *config_path, uint32_t flags)
 		if (strncmp(line, "DEFAULT_VIRTUAL_TESTER=", 23) == 0) {
 			free(script_file_path);
 			script_file_path = strdup(line + 23);
-			if (script_file_path)
+			if (script_file_path) {
 				trim(script_file_path);
+			}
 			break;
 		}
 	}
-	fclose(script_file);
+	CHECK_IO(fclose(script_file));
 
 	if (script_file_path == NULL) {
 		handle_error(
@@ -584,7 +611,11 @@ int run_virtual_testing_command(const char *config_path, uint32_t flags)
 		goto cleanup;
 	}
 	trim(cpu_count);
-	if (atoi(cpu_count) <= 0) {
+	char *end = NULL;
+	errno = 0;
+	long cpu_n = strtol(cpu_count, &end, 10);
+	if (errno != 0 || end == cpu_count || *end != '\0' || cpu_n <= 0 ||
+	    cpu_n > INT_MAX) {
 		handle_error("CPU count must be a positive integer.");
 		goto cleanup;
 	}
@@ -593,7 +624,7 @@ int run_virtual_testing_command(const char *config_path, uint32_t flags)
 			 strlen(memory_size) + strlen(cpu_count) +
 			 strlen(virtual_testing_flags) + 64;
 
-	custom_virtual_configuration = malloc(cmd_len);
+	custom_virtual_configuration = (char *)malloc(cmd_len);
 	if (custom_virtual_configuration == NULL) {
 		handle_error(
 			"Failed to allocate memory for custom virtual configuration.");
@@ -609,13 +640,13 @@ int run_virtual_testing_command(const char *config_path, uint32_t flags)
 	for (size_t i = 0; i < ARRAY_SIZE(parts); ++i) {
 		size_t part_len = strlen(parts[i]);
 
-		memcpy(cursor, parts[i], part_len);
+		(void)memcpy(cursor, parts[i], part_len);
 		cursor += part_len;
 	}
 	*cursor = '\0';
 
 	handle_info("Custom virtual testing configuration:");
-	fprintf(stdout, "%s\n", custom_virtual_configuration);
+	CHECK_IO(fprintf(stdout, "%s\n", custom_virtual_configuration));
 
 	ans = handle_question(
 		"Do you want to proceed with this custom configuration? (Press Enter to continue or Ctrl+C to cancel): ");
@@ -761,8 +792,9 @@ int apply_dep3_header(const char *patch_path, const char *origin_arg,
 	/* Extract commit hash, Author, and Subject from patch headers */
 	while (fgets(line, sizeof(line), in_file) != NULL) {
 		/* Empty line marks the end of email/patch headers */
-		if (line[0] == '\n' || line[0] == '\r')
+		if (line[0] == '\n' || line[0] == '\r') {
 			break;
+		}
 
 		if (strncmp(line, "Origin:", 7) == 0) {
 			handle_info("DEP-3 header already present; skipping.");
@@ -777,8 +809,9 @@ int apply_dep3_header(const char *patch_path, const char *origin_arg,
 			char *hash_start = line + strlen(from_hash_key);
 			char *space = strchr(hash_start, ' ');
 
-			if (space != NULL)
+			if (space != NULL) {
 				*space = '\0';
+			}
 
 			patch_hash = strdup(hash_start);
 		} else if (author == NULL &&
@@ -813,11 +846,12 @@ int apply_dep3_header(const char *patch_path, const char *origin_arg,
 		if (origin_arg[arg_len - 1] == '/' && patch_hash != NULL) {
 			size_t url_len = arg_len + strlen(patch_hash) + 1;
 
-			origin_url = malloc(url_len);
-			if (origin_url == NULL)
+			origin_url = (char *)malloc(url_len);
+			if (origin_url == NULL) {
 				goto cleanup;
-			snprintf(origin_url, url_len, "%s%s", origin_arg,
-				 patch_hash);
+			}
+			CHECK_SNPRINTF(origin_url, url_len, "%s%s", origin_arg,
+				       patch_hash);
 		} else {
 			origin_url = strdup(origin_arg);
 		}
@@ -826,11 +860,12 @@ int apply_dep3_header(const char *patch_path, const char *origin_arg,
 		size_t url_len = strlen("https://") + strlen(k_host) +
 				 strlen("/linus/") + strlen(patch_hash) + 1;
 
-		origin_url = malloc(url_len);
-		if (origin_url == NULL)
+		origin_url = (char *)malloc(url_len);
+		if (origin_url == NULL) {
 			goto cleanup;
-		snprintf(origin_url, url_len, "https://%s/linus/%s", k_host,
-			 patch_hash);
+		}
+		CHECK_SNPRINTF(origin_url, url_len, "https://%s/linus/%s",
+			       k_host, patch_hash);
 	}
 
 	if (origin_url == NULL) {
@@ -850,13 +885,13 @@ int apply_dep3_header(const char *patch_path, const char *origin_arg,
 	/* Open temporary file for atomic replacement */
 	size_t tmp_len = strlen(patch_path) + strlen(".tmp") + 1;
 
-	tmp_path = malloc(tmp_len);
+	tmp_path = (char *)malloc(tmp_len);
 	if (tmp_path == NULL) {
 		handle_error(
 			"Failed to allocate memory for temporary file path.");
 		goto cleanup;
 	}
-	snprintf(tmp_path, tmp_len, "%s.tmp", patch_path);
+	CHECK_SNPRINTF(tmp_path, tmp_len, "%s.tmp", patch_path);
 
 	out_file = fopen(tmp_path, "w");
 	if (out_file == NULL) {
@@ -865,29 +900,35 @@ int apply_dep3_header(const char *patch_path, const char *origin_arg,
 	}
 
 	/* Write DEP-3 metadata block at the top */
-	if (description != NULL)
-		fprintf(out_file, "%s%s\n", description_key, description);
-	if (author != NULL)
-		fprintf(out_file, "%s%s\n", author_key, author);
+	if (description != NULL) {
+		CHECK_IO(fprintf(out_file, "%s%s\n", description_key,
+				 description));
+	}
+	if (author != NULL) {
+		CHECK_IO(fprintf(out_file, "%s%s\n", author_key, author));
+	}
 
-	fprintf(out_file, "%supstream, %s\n", origin_key, origin_url);
+	CHECK_IO(fprintf(out_file, "%supstream, %s\n", origin_key, origin_url));
 
 	if (bug_no != NULL && bug_no[0] != '\0') {
 		if (strncmp(bug_no, "http", 4) == 0) {
-			fprintf(out_file, "%s%s\n", bug_debian_key, bug_no);
+			CHECK_IO(fprintf(out_file, "%s%s\n", bug_debian_key,
+					 bug_no));
 		} else {
 			const char *b_host = "bugs.debian.org";
 
-			fprintf(out_file, "%shttps://%s/%s\n", bug_debian_key,
-				b_host, bug_no);
+			CHECK_IO(fprintf(out_file, "%shttps://%s/%s\n",
+					 bug_debian_key, b_host, bug_no));
 		}
 	}
 
-	fprintf(out_file, "%snot-needed\n", forwarded_key);
-	fprintf(out_file, "%s%s\n\n", date_key, date_buf);
+	CHECK_IO(fprintf(out_file, "%snot-needed\n", forwarded_key));
+	CHECK_IO(fprintf(out_file, "%s%s\n\n", date_key, date_buf));
 
 	/* Copy original patch content below DEP-3 header */
-	rewind(in_file);
+	if (fseek(in_file, 0L, SEEK_SET) != 0) {
+		handle_error("fseek failed");
+	}
 	while (fgets(line, sizeof(line), in_file) != NULL) {
 		if (fputs(line, out_file) == EOF) {
 			handle_error("Failed while writing patch content.");
@@ -895,7 +936,7 @@ int apply_dep3_header(const char *patch_path, const char *origin_arg,
 		}
 	}
 
-	fclose(in_file);
+	CHECK_IO(fclose(in_file));
 	in_file = NULL;
 
 	if (fclose(out_file) != 0) {
@@ -916,12 +957,15 @@ int apply_dep3_header(const char *patch_path, const char *origin_arg,
 	status = 0;
 
 cleanup:
-	if (in_file != NULL)
-		fclose(in_file);
-	if (out_file != NULL)
-		fclose(out_file);
-	if (status != 0 && tmp_path != NULL)
-		remove(tmp_path);
+	if (in_file != NULL) {
+		CHECK_IO(fclose(in_file));
+	}
+	if (out_file != NULL) {
+		CHECK_IO(fclose(out_file));
+	}
+	if (status != 0 && tmp_path != NULL) {
+		CHECK_IO(remove(tmp_path));
+	}
 
 	free(patch_hash);
 	free(origin_url);
@@ -946,8 +990,13 @@ int import_patch_to_quilt(const char *patch_path)
 	char *dest_path = NULL;
 	const char *patch_name = NULL;
 	const char *slash = NULL;
-	char buf[4096];
 	size_t bytes_read;
+
+	char *buf = (char *)malloc(4096);
+	if (buf == NULL) {
+		handle_error("Failed to allocate copy buffer.");
+		goto cleanup;
+	}
 
 	if (patch_path == NULL || patch_path[0] == '\0') {
 		handle_error(
@@ -986,13 +1035,13 @@ int import_patch_to_quilt(const char *patch_path)
 	size_t dest_len =
 		strlen("debian/patches/bugfix/all/") + strlen(patch_name) + 1;
 
-	dest_path = malloc(dest_len);
+	dest_path = (char *)malloc(dest_len);
 	if (dest_path == NULL) {
 		handle_error("Failed to allocate memory for destination path.");
 		goto cleanup;
 	}
-	snprintf(dest_path, dest_len, "debian/patches/bugfix/all/%s",
-		 patch_name);
+	CHECK_SNPRINTF(dest_path, dest_len, "debian/patches/bugfix/all/%s",
+		       patch_name);
 
 	/* Copy patch file chunk by chunk */
 	src_file = fopen(patch_path, "rb");
@@ -1020,9 +1069,9 @@ int import_patch_to_quilt(const char *patch_path)
 		goto cleanup;
 	}
 
-	fclose(src_file);
+	CHECK_IO(fclose(src_file));
 	src_file = NULL;
-	fclose(dst_file);
+	CHECK_IO(fclose(dst_file));
 	dst_file = NULL;
 
 	/* Append relative patch path to debian/patches/series */
@@ -1038,7 +1087,7 @@ int import_patch_to_quilt(const char *patch_path)
 		goto cleanup;
 	}
 
-	fclose(series_file);
+	CHECK_IO(fclose(series_file));
 	series_file = NULL;
 
 	/* Check if this is a full kernel tree or a packaging-only (debian/) repo */
@@ -1063,13 +1112,17 @@ int import_patch_to_quilt(const char *patch_path)
 	}
 
 cleanup:
-	if (src_file != NULL)
-		fclose(src_file);
-	if (dst_file != NULL)
-		fclose(dst_file);
-	if (series_file != NULL)
-		fclose(series_file);
+	if (src_file != NULL) {
+		CHECK_IO(fclose(src_file));
+	}
+	if (dst_file != NULL) {
+		CHECK_IO(fclose(dst_file));
+	}
+	if (series_file != NULL) {
+		CHECK_IO(fclose(series_file));
+	}
 	free(dest_path);
+	free(buf);
 	return status;
 }
 
@@ -1110,8 +1163,9 @@ int update_debian_changelog(const char *patch_path, const char *bug_no)
 
 	while (fgets(line, sizeof(line), patch_file) != NULL) {
 		/* Stop when reaching the patch diff section */
-		if (strncmp(line, "---", 3) == 0)
+		if (strncmp(line, "---", 3) == 0) {
 			break;
+		}
 
 		trim(line);
 		if (strncmp(line, subject_key, strlen(subject_key)) == 0) {
@@ -1127,7 +1181,7 @@ int update_debian_changelog(const char *patch_path, const char *bug_no)
 		}
 	}
 
-	fclose(patch_file);
+	CHECK_IO(fclose(patch_file));
 	patch_file = NULL;
 
 	if (summary == NULL || summary[0] == '\0') {
@@ -1138,14 +1192,14 @@ int update_debian_changelog(const char *patch_path, const char *bug_no)
 	if (bug_no != NULL && bug_no[0] != '\0') {
 		size_t msg_len = strlen(summary) + strlen(bug_no) + 32;
 
-		changelog_msg = malloc(msg_len);
+		changelog_msg = (char *)malloc(msg_len);
 		if (changelog_msg == NULL) {
 			handle_error(
 				"Failed to allocate memory for changelog entry.");
 			goto cleanup;
 		}
-		snprintf(changelog_msg, msg_len, "%s (Closes: #%s)", summary,
-			 bug_no);
+		CHECK_SNPRINTF(changelog_msg, msg_len, "%s (Closes: #%s)",
+			       summary, bug_no);
 	} else {
 		changelog_msg = strdup(summary);
 		if (changelog_msg == NULL) {
@@ -1157,7 +1211,9 @@ int update_debian_changelog(const char *patch_path, const char *bug_no)
 	handle_info("Updating debian/changelog via dch...");
 	if (access("debian/control", F_OK) != 0) {
 		free(changelog_msg);
-		return fallback_update_changelog(summary, bug_no);
+		int ret = fallback_update_changelog(summary, bug_no);
+		free(summary);
+		return ret;
 	}
 
 	if (run_dch_append(changelog_msg) != 0) {
@@ -1170,8 +1226,9 @@ int update_debian_changelog(const char *patch_path, const char *bug_no)
 	status = 0;
 
 cleanup:
-	if (patch_file != NULL)
-		fclose(patch_file);
+	if (patch_file != NULL) {
+		CHECK_IO(fclose(patch_file));
+	}
 	free(summary);
 	free(changelog_msg);
 	return status;
@@ -1193,9 +1250,14 @@ int check_debian_cve(const char *cve_id)
 	char *html = NULL;
 	size_t html_len = 0;
 	size_t html_cap = 16384;
-	char buf[4096];
 	size_t bytes_read;
 	int found_any = 0;
+
+	char *buf = (char *)malloc(4096);
+	if (buf == NULL) {
+		handle_error("Failed to allocate copy buffer.");
+		goto cleanup;
+	}
 
 	if (cve_id == NULL || strncmp(cve_id, "CVE-", 4) != 0) {
 		handle_error(
@@ -1208,12 +1270,12 @@ int check_debian_cve(const char *cve_id)
 	size_t url_len = strlen("https://") + strlen(host) +
 			 strlen("/tracker/") + strlen(cve_id) + 1;
 
-	url = malloc(url_len);
+	url = (char *)malloc(url_len);
 	if (url == NULL) {
 		handle_error("Failed to allocate memory for tracker URL.");
 		return -1;
 	}
-	snprintf(url, url_len, "https://%s/tracker/%s", host, cve_id);
+	CHECK_SNPRINTF(url, url_len, "https://%s/tracker/%s", host, cve_id);
 
 	if (pipe(pipefd) == -1) {
 		handle_error("Failed to create pipe for curl.");
@@ -1259,7 +1321,7 @@ int check_debian_cve(const char *cve_id)
 		goto cleanup;
 	}
 
-	html = malloc(html_cap);
+	html = (char *)malloc(html_cap);
 	if (html == NULL) {
 		handle_error("Failed to allocate memory for HTML buffer.");
 		goto cleanup;
@@ -1270,8 +1332,9 @@ int check_debian_cve(const char *cve_id)
 		if (html_len + bytes_read + 1 > html_cap) {
 			size_t new_cap = html_cap * 2;
 
-			while (new_cap < html_len + bytes_read + 1)
+			while (new_cap < html_len + bytes_read + 1) {
 				new_cap *= 2;
+			}
 
 			char *tmp = realloc(html, new_cap);
 
@@ -1283,13 +1346,13 @@ int check_debian_cve(const char *cve_id)
 			html = tmp;
 			html_cap = new_cap;
 		}
-		memcpy(html + html_len, buf, bytes_read);
+		(void)memcpy(html + html_len, buf, bytes_read);
 		html_len += bytes_read;
 	}
 
 	html[html_len] = '\0';
 
-	fclose(stream);
+	CHECK_IO(fclose(stream));
 	stream = NULL;
 
 	int wstatus;
@@ -1302,9 +1365,10 @@ int check_debian_cve(const char *cve_id)
 	}
 
 	handle_info("Querying Debian Security Tracker...");
-	fprintf(stdout,
+	CHECK_IO(fprintf(
+		stdout,
 		"\n=== Debian Security Tracker: %s (source: linux) ===\n",
-		cve_id);
+		cve_id));
 
 	/* Find the first table containing /tracker/source-package/linux */
 	char *linux_pos = strstr(html, "/tracker/source-package/linux\"");
@@ -1320,8 +1384,9 @@ int check_debian_cve(const char *cve_id)
 			char *row_end = strstr(cursor, "</tr>");
 
 			if (row_end == NULL ||
-			    (table_end != NULL && row_end > table_end))
+			    (table_end != NULL && row_end > table_end)) {
 				break;
+			}
 
 			/* Temporarily null-terminate current <tr>...</tr> row */
 			char saved = *row_end;
@@ -1343,29 +1408,33 @@ int check_debian_cve(const char *cve_id)
 					if (strstr(cursor, "(security)") !=
 						    NULL &&
 					    strcmp(releases[i], "bookworm") ==
-						    0)
+						    0) {
 						label = "bookworm-sec";
-					else if (strstr(cursor, "(security)") !=
-							 NULL &&
-						 strcmp(releases[i],
-							"trixie") == 0)
+					} else if (strstr(cursor,
+							  "(security)") !=
+							   NULL &&
+						   strcmp(releases[i],
+							  "trixie") == 0) {
 						label = "trixie-sec";
+					}
 
 					if (strstr(cursor,
 						   "<td>vulnerable</td>") !=
-					    NULL)
+					    NULL) {
 						state = "VULNERABLE";
-					else if (strstr(cursor,
-							"<td>fixed</td>") !=
-						 NULL)
+					} else if (strstr(cursor,
+							  "<td>fixed</td>") !=
+						   NULL) {
 						state = "fixed";
-					else if (strstr(cursor,
-							"<td>not-affected</td>") !=
-						 NULL)
+					} else if (strstr(cursor,
+							  "<td>not-affected</td>") !=
+						   NULL) {
 						state = "not-affected";
+					}
 
-					fprintf(stdout, "  %-14s : %s\n", label,
-						state);
+					CHECK_IO(fprintf(stdout,
+							 "  %-14s : %s\n",
+							 label, state));
 					found_any = 1;
 					break;
 				}
@@ -1376,19 +1445,24 @@ int check_debian_cve(const char *cve_id)
 		}
 	}
 
-	if (!found_any)
-		fprintf(stdout,
+	if (!found_any) {
+		CHECK_IO(fprintf(
+			stdout,
 			"  No 'linux' source package entries found for %s.\n",
-			cve_id);
+			cve_id));
+	}
 
-	fprintf(stdout,
-		"===========================================================\n\n");
+	CHECK_IO(fprintf(
+		stdout,
+		"===========================================================\n\n"));
 	status = 0;
 
 cleanup:
-	if (stream != NULL)
-		fclose(stream);
+	if (stream != NULL) {
+		CHECK_IO(fclose(stream));
+	}
 	free(html);
 	free(url);
+	free(buf);
 	return status;
 }

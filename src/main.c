@@ -20,23 +20,24 @@
 
 static void print_usage(void)
 {
-	printf("Usage: ktul [OPTIONS] <patch-file>...\n\n"
-	       "Options:\n"
-	       "  -a, --annotate          Add --annotate flag to git send-email\n"
-	       "  -d, --dry-run           Add --dry-run flag to git send-email\n"
-	       "  -n, --no-cc             Exclude CC recipients (maintainers only)\n"
-	       "  -c, --confirm           Add --confirm=always to git send-email\n"
-	       "  -p, --checkpatch        Run checkpatch.pl with strict rules\n"
-	       "  -r, --get-recipients    Run get_maintainer.pl to fetch recipients\n"
-	       "  -v, --version           Display the version of ktul\n"
-	       "  -t, --test              Run virtual testing\n"
-	       "  -h, --help              Display this help message and exit\n"
-	       "  -D, --dep3 <commit-url> Add --dep3 flag\n"
-	       "  -b, --bug <bug-no>      Add --bug flag\n"
-	       "  -q, --quilt-import      Add --quilt-import flag\n"
-	       "  -C, --changelog         Add --changelog flag\n"
-	       "  -S, --cve-check <CVE-ID> Add --cve-check flag\n"
-	       "\n");
+	(void)printf(
+		"Usage: ktul [OPTIONS] <patch-file>...\n\n"
+		"Options:\n"
+		"  -a, --annotate          Add --annotate flag to git send-email\n"
+		"  -d, --dry-run           Add --dry-run flag to git send-email\n"
+		"  -n, --no-cc             Exclude CC recipients (maintainers only)\n"
+		"  -c, --confirm           Add --confirm=always to git send-email\n"
+		"  -p, --checkpatch        Run checkpatch.pl with strict rules\n"
+		"  -r, --get-recipients    Run get_maintainer.pl to fetch recipients\n"
+		"  -v, --version           Display the version of ktul\n"
+		"  -t, --test              Run virtual testing\n"
+		"  -h, --help              Display this help message and exit\n"
+		"  -D, --dep3 <commit-url> Add --dep3 flag\n"
+		"  -b, --bug <bug-no>      Add --bug flag\n"
+		"  -q, --quilt-import      Add --quilt-import flag\n"
+		"  -C, --changelog         Add --changelog flag\n"
+		"  -S, --cve-check <CVE-ID> Add --cve-check flag\n"
+		"\n");
 }
 
 int main(int argc, char *argv[])
@@ -148,16 +149,18 @@ int main(int argc, char *argv[])
 			handle_error(
 				"HOME path is too long for the config path.");
 		}
-		memcpy(config_path, home, home_len);
-		memcpy(config_path + home_len, config_suffix,
-		       sizeof(config_suffix));
+		(void)memcpy(config_path, home, home_len);
+		(void)memcpy(config_path + home_len, config_suffix,
+			     sizeof(config_suffix));
 	} else {
-		memcpy(config_path, ".ktulconfig", sizeof(".ktulconfig"));
+		(void)memcpy(config_path, ".ktulconfig", sizeof(".ktulconfig"));
 	}
 
 	if (load_config(config_path, &config) != 0) {
 		handle_warning("Config file not found. Using default values.");
-		save_config(config_path, &config);
+		if (save_config(config_path, &config) != 0) {
+			handle_error("Failed to save config");
+		}
 	}
 
 	if (flags == 0) {
@@ -200,7 +203,7 @@ int main(int argc, char *argv[])
 					recipients_cmd, &recipients_output);
 				free(recipients_cmd);
 
-				if (ret != 0 || recipients_output == NULL) {
+				if ((ret != 0) || (recipients_output == NULL)) {
 					free(recipients_output);
 					free(merged_recipients);
 					handle_error(
@@ -234,23 +237,28 @@ int main(int argc, char *argv[])
 			if (email_command != NULL) {
 				handle_success(
 					"Generated git send-email command:");
-				printf("\n%s\n", email_command);
+				(void)printf("\n%s\n", email_command);
 				free(email_command);
 			}
 		}
 	}
 
 	if (flags & FLAG_VIRTUAL_TESTING) {
-		run_virtual_testing_command(config_path, flags);
+		if (run_virtual_testing_command(config_path, flags) != 0) {
+			return EXIT_FAILURE;
+		}
 	}
 
 	// Handle Debian packaging management flags
-	if (flags & FLAG_DEP3 || flags & FLAG_BUG ||
-	    flags & FLAG_QUILT_IMPORT || flags & FLAG_CHANGELOG ||
-	    flags & FLAG_CVE_CHECK) {
+	if ((flags & FLAG_DEP3) || (flags & FLAG_BUG) ||
+	    (flags & FLAG_QUILT_IMPORT) || (flags & FLAG_CHANGELOG) ||
+	    (flags & FLAG_CVE_CHECK)) {
 		opts.flags = flags;
-		run_deb_pkg_management_command(config_path, &opts, patch_files,
-					       patch_count);
+		if (run_deb_pkg_management_command(config_path, &opts,
+						   patch_files,
+						   patch_count) != 0) {
+			return EXIT_FAILURE;
+		}
 	}
 
 	return EXIT_SUCCESS;

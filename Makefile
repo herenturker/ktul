@@ -40,11 +40,21 @@ VERSION    ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo u
 GIT_SHA    ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 DEFINES    += -DKTUL_VERSION=\"$(VERSION)\" -DKTUL_GIT_SHA=\"$(GIT_SHA)\"
 
-# ---------- Reproducible build ----------
+# --- SOURCE_DATE_EPOCH (reproducible) ---
 ifndef SOURCE_DATE_EPOCH
   SOURCE_DATE_EPOCH := $(shell git log -1 --pretty=%ct 2>/dev/null || date +%s)
 endif
 export SOURCE_DATE_EPOCH
+
+# --- Build timestamp from SOURCE_DATE_EPOCH (not __DATE__) ---
+BUILD_DATE      := $(shell date -u -d @$(SOURCE_DATE_EPOCH) +%Y-%m-%d 2>/dev/null || echo unknown)
+BUILD_TIMESTAMP := $(shell date -u -d @$(SOURCE_DATE_EPOCH) +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
+
+DEFINES += \
+	-DKTUL_VERSION=\"$(VERSION)\" \
+	-DKTUL_GIT_SHA=\"$(GIT_SHA)\" \
+	-DKTUL_BUILD_DATE=\"$(BUILD_DATE)\" \
+	-DKTUL_BUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\"
 
 REPRO := \
 	-ffile-prefix-map=$(CURDIR)=. \

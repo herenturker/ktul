@@ -53,14 +53,15 @@ int save_config(const char *filepath, const ktul_config *cfg)
 		return -1;
 	}
 
-	fprintf(file, "PATCH_DIR=%s\n", cfg->patch_dir);
-	fprintf(file, "CHECKPATCH_PATH=%s\n", cfg->checkpatch_path);
-	fprintf(file, "MAINTAINER_PATH=%s\n", cfg->maintainer_path);
-	fprintf(file, "DEFAULT_TEXT_EDITOR=%s\n", cfg->default_text_editor);
-	fprintf(file, "DEFAULT_VIRTUAL_TESTER=%s\n",
-		cfg->default_virtual_tester);
+	CHECK_IO(fprintf(file, "PATCH_DIR=%s\n", cfg->patch_dir));
+	CHECK_IO(fprintf(file, "CHECKPATCH_PATH=%s\n", cfg->checkpatch_path));
+	CHECK_IO(fprintf(file, "MAINTAINER_PATH=%s\n", cfg->maintainer_path));
+	CHECK_IO(fprintf(file, "DEFAULT_TEXT_EDITOR=%s\n",
+			 cfg->default_text_editor));
+	CHECK_IO(fprintf(file, "DEFAULT_VIRTUAL_TESTER=%s\n",
+			 cfg->default_virtual_tester));
 
-	fclose(file);
+	CHECK_IO(fclose(file));
 	return 0;
 }
 
@@ -108,6 +109,6 @@ int load_config(const char *filepath, ktul_config *cfg)
 		}
 	}
 
-	fclose(file);
+	CHECK_IO(fclose(file));
 	return 0;
 }

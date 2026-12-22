@@ -23,7 +23,13 @@
 #define KTUL_REPO_URL "https://salsa.debian.org/herenturker/ktul"
 #define KTUL_BUG_REPORT "https://github.com/herenturker/ktul/issues"
 
-#define KTUL_BUILD_DATE __DATE__ " " __TIME__
+#ifndef KTUL_BUILD_DATE
+#define KTUL_BUILD_DATE "unknown"
+#endif
+
+#ifndef KTUL_BUILD_TIMESTAMP
+#define KTUL_BUILD_TIMESTAMP "unknown"
+#endif
 
 #if defined(__clang__)
 #define KTUL_COMPILER "Clang " __clang_version__
@@ -70,7 +76,7 @@
 
 static inline void print_version(void)
 {
-	printf("%s", KTUL_VERSION_BANNER);
+	(void)printf("%s", KTUL_VERSION_BANNER);
 }
 
 #endif // KTUL_H

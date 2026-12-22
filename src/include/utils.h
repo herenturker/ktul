@@ -23,6 +23,31 @@
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
 #endif
 
+#define CHECK_IO(expr)                                                 \
+	do {                                                           \
+		if ((expr) < 0) {                                      \
+			handle_warning(#expr " failed (continuing))"); \
+		}                                                      \
+	} while (0)
+
+/* strftime returns size_t: 0 = failure (buffer too small) */
+#define CHECK_STRFTIME(buf, size, fmt, tm)                                  \
+	do {                                                                \
+		if (strftime((buf), (size), (fmt), (tm)) == 0) {            \
+			handle_error("strftime failed (buffer too small)"); \
+		}                                                           \
+	} while (0)
+
+#define CHECK_SNPRINTF(buf, size, ...)                             \
+	do {                                                       \
+		int _n = snprintf((buf), (size), __VA_ARGS__);     \
+		if (_n < 0) {                                      \
+			handle_error("snprintf encoding error");   \
+		} else if ((size_t)_n >= (size_t)(size)) {         \
+			handle_error("snprintf truncated: " #buf); \
+		}                                                  \
+	} while (0)
+
 /**
  * @brief Trim leading and trailing whitespace from a string.
  *
@@ -32,14 +57,17 @@ static inline void trim(char *str)
 {
 	char *end;
 
-	while (isspace((unsigned char)*str))
+	while (isspace((unsigned char)*str)) {
 		str++;
-	if (*str == 0)
+	}
+	if (*str == 0) {
 		return;
+	}
 
 	end = str + strlen(str) - 1;
-	while (end > str && isspace((unsigned char)*end))
+	while (end > str && isspace((unsigned char)*end)) {
 		end--;
+	}
 	end[1] = '\0';
 }
 
@@ -277,7 +305,7 @@ static inline void append_unique_lines(char **dest, size_t *dest_len,
 		if (line_len > 0) {
 			char *line = strndup(line_start, line_len);
 
-			if (line) {
+			if (line != NULL) {
 				int exists = 0;
 
 				if (*dest != NULL) {
@@ -295,8 +323,9 @@ static inline void append_unique_lines(char **dest, size_t *dest_len,
 							exists = 1;
 							break;
 						}
-						if (!nl)
+						if (!nl) {
 							break;
+						}
 						p = nl + 1;
 					}
 				}
@@ -309,11 +338,12 @@ static inline void append_unique_lines(char **dest, size_t *dest_len,
 							(*dest_cap == 0) ?
 								1024 :
 								*dest_cap * 2;
-						while (new_cap < needed)
+						while (new_cap < needed) {
 							new_cap *= 2;
+						}
 						char *tmp =
 							realloc(*dest, new_cap);
-						if (tmp) {
+						if (tmp != NULL) {
 							*dest = tmp;
 							*dest_cap = new_cap;
 						}
@@ -321,8 +351,8 @@ static inline void append_unique_lines(char **dest, size_t *dest_len,
 					if (*dest != NULL &&
 					    *dest_len + line_len + 2 <=
 						    *dest_cap) {
-						memcpy(*dest + *dest_len, line,
-						       line_len);
+						(void)memcpy(*dest + *dest_len,
+							     line, line_len);
 						*dest_len += line_len;
 						(*dest)[(*dest_len)++] = '\n';
 						(*dest)[*dest_len] = '\0';
@@ -332,8 +362,9 @@ static inline void append_unique_lines(char **dest, size_t *dest_len,
 			}
 		}
 
-		if (!line_end)
+		if (!line_end) {
 			break;
+		}
 		line_start = line_end + 1;
 	}
 }
@@ -364,7 +395,7 @@ static inline char *join_patch_files(char **files, int count)
 	for (int i = 0; i < count; i++) {
 		size_t file_len = strlen(files[i]);
 
-		memcpy(cursor, files[i], file_len);
+		(void)memcpy(cursor, files[i], file_len);
 		cursor += file_len;
 		if (i < count - 1) {
 			*cursor++ = ' ';
