@@ -142,7 +142,81 @@ Query a CVE in Debian's linux source package:
 
     ktul -S CVE-2024-1086
 
+## Development dependencies
+
+ktul has no runtime dependencies beyond standard POSIX/libc. However,
+the quality pipeline (tests, static analysis, coverage measurement,
+Debian packaging) requires additional development tools.
+
+### Required for building
+
+    sudo apt-get install -y build-essential gcc make
+
+### Required for the quality pipeline
+
+    sudo apt-get install -y \
+        cppcheck clang-tidy valgrind lcov flawfinder
+
+### Required for Debian packaging
+
+    sudo apt-get install -y \
+        dpkg-dev debhelper devscripts lintian
+
+### Optional development tools
+
+    sudo apt-get install -y \
+        clang-format sparse hardening-check checksec reprotest
+
+### Install everything at once (Debian 12+ / Ubuntu 22.04+)
+
+    sudo apt-get update
+    sudo apt-get install -y \
+        build-essential gcc make \
+        cppcheck clang-tidy clang-format \
+        valgrind lcov flawfinder sparse \
+        hardening-check checksec \
+        reprotest dpkg-dev debhelper devscripts \
+        lintian
+
+### Verify the environment
+
+    make doctor
+
+The doctor target checks each tool and prints whether it is installed.
+
+### Tool reference
+
+| Tool            | Used by                    | Purpose                        |
+|-----------------|----------------------------|--------------------------------|
+| cppcheck        | check-misra, check-cppcheck| MISRA C + static analysis      |
+| clang-tidy      | check-cert, check-clang-tidy| CERT C + clang analyzer        |
+| clang-format    | format                     | Code style (Linux kernel)      |
+| valgrind        | valgrind                   | Memory errors and leaks        |
+| lcov / genhtml  | coverage                   | Line and function coverage     |
+| flawfinder      | check-security             | CWE scan                       |
+| sparse          | check-sparse               | Kernel-style semantic checks   |
+| hardening-check | check-hardening            | Binary hardening verification  |
+| checksec        | check-hardening            | Alternative hardening check    |
+| reprotest       | repro-reprotest            | Reproducible build verification|
+| dpkg-dev        | dpkg-buildpackage          | Debian package build           |
+| debhelper       | debian/rules               | Debian packaging helpers       |
+| devscripts      | deb-release, dch           | Debian developer tools         |
+| lintian         | (manual)                   | Debian package lint            |
+
+Note: hardening-check and checksec are interchangeable; ktul uses
+whichever is present. If both are missing, check-hardening falls back
+to readelf and verifies RELRO, BIND_NOW, and PIE directly.
+
 ## Development
+
+Quick reference for common workflows:
+
+    make custom STRICT=1    # build with full hardening and -Werror
+    make test               # run the 29-test suite
+    make valgrind           # full suite under valgrind
+    make coverage           # line and function coverage report
+    make audit              # MISRA + CERT + CWE + hardening
+    make ci                 # full pipeline (clean + build + test + audit)
 
 See CONTRIBUTING.md for coding style, commit conventions, and test
 requirements. See SECURITY.md for vulnerability disclosure.
