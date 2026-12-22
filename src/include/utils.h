@@ -1,13 +1,13 @@
+/* SPDX-License-Identifier: MIT */
 /*
- * SPDX-License-Identifier: MIT
- * Copyright (c) 2026 Habil Eren Türker
- *
  * File: src/include/utils.h
- * Description: Utility functions for the program.
+ * Description: Utility functions for ktul.
  */
 
 #ifndef UTILS_H
 #define UTILS_H
+
+#include "../handle/handle.h"
 
 #include <ctype.h>
 #include <string.h>
@@ -17,26 +17,73 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <stdio.h>
+#include <time.h>
 
 #ifndef ARRAY_SIZE
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
 #endif
 
+#define CHECK_IO(expr)                                        \
+	do {                                                  \
+		if ((expr) < 0) {                             \
+			handle_error(#expr " failed (exit)"); \
+		}                                             \
+	} while (0)
+
+/* strftime returns size_t: 0 = failure (buffer too small) */
+#define CHECK_STRFTIME(buf, size, fmt, tm)                                  \
+	do {                                                                \
+		if (strftime((buf), (size), (fmt), (tm)) == 0) {            \
+			handle_error("strftime failed (buffer too small)"); \
+		}                                                           \
+	} while (0)
+
+#define CHECK_SNPRINTF(buf, size, ...)                             \
+	do {                                                       \
+		int _n = snprintf((buf), (size), __VA_ARGS__);     \
+		if (_n < 0) {                                      \
+			handle_error("snprintf encoding error");   \
+		} else if ((size_t)_n >= (size_t)(size)) {         \
+			handle_error("snprintf truncated: " #buf); \
+		}                                                  \
+	} while (0)
+
+/**
+ * @brief Trim leading and trailing whitespace from a string.
+ *
+ * @param str The string to be trimmed. It will be modified in place.
+ */
 static inline void trim(char *str)
 {
+	if (str == NULL) {
+		return;
+	}
+
 	char *end;
 
-	while (isspace((unsigned char)*str))
+	while (isspace((unsigned char)*str)) {
 		str++;
-	if (*str == 0)
+	}
+
+	if (*str == 0) {
 		return;
+	}
 
 	end = str + strlen(str) - 1;
-	while (end > str && isspace((unsigned char)*end))
+	while (end > str && isspace((unsigned char)*end)) {
 		end--;
+	}
+
 	end[1] = '\0';
 }
 
+/**
+ * @brief Split a command string into an array of arguments.
+ *
+ * @param cmd The command string to be split.
+ * @param cmd_copy_out Pointer to store the duplicated command string.
+ * @return char** Array of argument strings. NULL on error.
+ */
 static inline char **split_command(const char *cmd, char **cmd_copy_out)
 {
 	if (!cmd || !cmd_copy_out) {
@@ -127,6 +174,13 @@ static inline char **split_command(const char *cmd, char **cmd_copy_out)
 	return args;
 }
 
+/**
+ * @brief Run a command in a child process and optionally capture its output.
+ *
+ * @param cmd The command to run.
+ * @param output_out Pointer to store the output of the command (can be NULL).
+ * @return int Exit status of the command. -1 on error.
+ */
 static inline int run_command_with_pid(const char *cmd, char **output_out)
 {
 	int pipefd[2];
@@ -232,10 +286,19 @@ static inline int run_command_with_pid(const char *cmd, char **output_out)
 	return -1;
 }
 
+/**
+ * @brief Append unique lines from the source string to the destination string.
+ *
+ * @param dest Pointer to the destination string (will be reallocated if needed).
+ * @param dest_len Pointer to the current length of the destination string.
+ * @param dest_cap Pointer to the current capacity of the destination string.
+ * @param src The source string containing lines to append.
+ */
 static inline void append_unique_lines(char **dest, size_t *dest_len,
 				       size_t *dest_cap, const char *src)
 {
-	if (src == NULL) {
+	if (dest == NULL || dest_len == NULL || dest_cap == NULL ||
+	    src == NULL) {
 		return;
 	}
 
@@ -249,7 +312,7 @@ static inline void append_unique_lines(char **dest, size_t *dest_len,
 		if (line_len > 0) {
 			char *line = strndup(line_start, line_len);
 
-			if (line) {
+			if (line != NULL) {
 				int exists = 0;
 
 				if (*dest != NULL) {
@@ -267,8 +330,9 @@ static inline void append_unique_lines(char **dest, size_t *dest_len,
 							exists = 1;
 							break;
 						}
-						if (!nl)
+						if (!nl) {
 							break;
+						}
 						p = nl + 1;
 					}
 				}
@@ -281,11 +345,12 @@ static inline void append_unique_lines(char **dest, size_t *dest_len,
 							(*dest_cap == 0) ?
 								1024 :
 								*dest_cap * 2;
-						while (new_cap < needed)
+						while (new_cap < needed) {
 							new_cap *= 2;
+						}
 						char *tmp =
 							realloc(*dest, new_cap);
-						if (tmp) {
+						if (tmp != NULL) {
 							*dest = tmp;
 							*dest_cap = new_cap;
 						}
@@ -293,8 +358,8 @@ static inline void append_unique_lines(char **dest, size_t *dest_len,
 					if (*dest != NULL &&
 					    *dest_len + line_len + 2 <=
 						    *dest_cap) {
-						memcpy(*dest + *dest_len, line,
-						       line_len);
+						(void)memcpy(*dest + *dest_len,
+							     line, line_len);
 						*dest_len += line_len;
 						(*dest)[(*dest_len)++] = '\n';
 						(*dest)[*dest_len] = '\0';
@@ -304,14 +369,32 @@ static inline void append_unique_lines(char **dest, size_t *dest_len,
 			}
 		}
 
-		if (!line_end)
+		if (!line_end) {
 			break;
+		}
 		line_start = line_end + 1;
 	}
 }
 
+/**
+ * @brief Join an array of patch file paths into a single space-separated string.
+ *
+ * @param files Array of patch file paths.
+ * @param count Number of patch files in the array.
+ * @return char* The joined string of patch file paths. NULL on error.
+ */
 static inline char *join_patch_files(char **files, int count)
 {
+	if (files == NULL || count < 0) {
+		return NULL;
+	}
+
+	for (int i = 0; i < count; i++) {
+		if (files[i] == NULL) {
+			return NULL;
+		}
+	}
+
 	size_t total_len = 1;
 
 	for (int i = 0; i < count; i++) {
@@ -329,7 +412,7 @@ static inline char *join_patch_files(char **files, int count)
 	for (int i = 0; i < count; i++) {
 		size_t file_len = strlen(files[i]);
 
-		memcpy(cursor, files[i], file_len);
+		(void)memcpy(cursor, files[i], file_len);
 		cursor += file_len;
 		if (i < count - 1) {
 			*cursor++ = ' ';
@@ -337,66 +420,6 @@ static inline char *join_patch_files(char **files, int count)
 	}
 	*cursor = '\0';
 	return joined;
-}
-
-static char *extract_clean_subject(const char *raw_subject)
-{
-	const char *p = raw_subject;
-	const char *bracket_end = strchr(p, ']');
-
-	if (bracket_end != NULL && *(bracket_end + 1) != '\0')
-		p = bracket_end + 1;
-
-	while (*p == ' ' || *p == '\t')
-		p++;
-
-	return strdup(p);
-}
-
-static int run_quilt_push(void)
-{
-	pid_t pid = fork();
-
-	if (pid < 0)
-		return -1;
-
-	if (pid == 0) {
-		char *args[] = { "quilt", "push", NULL };
-
-		setenv("QUILT_PATCHES", "debian/patches", 1);
-		execvp("quilt", args);
-		_exit(EXIT_FAILURE);
-	}
-
-	int wstatus;
-
-	if (waitpid(pid, &wstatus, 0) == -1)
-		return -1;
-
-	return (WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0) ? 0 : -1;
-}
-
-static int run_dch_append(const char *entry_msg)
-{
-	pid_t pid = fork();
-
-	if (pid < 0)
-		return -1;
-
-	if (pid == 0) {
-		char *args[] = { "dch", "-a", (char *)(uintptr_t)entry_msg,
-				 NULL };
-
-		execvp("dch", args);
-		_exit(EXIT_FAILURE);
-	}
-
-	int wstatus;
-
-	if (waitpid(pid, &wstatus, 0) == -1)
-		return -1;
-
-	return (WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0) ? 0 : -1;
 }
 
 #endif // UTILS_H

@@ -1,9 +1,7 @@
+/* SPDX-License-Identifier: MIT */
 /*
- * SPDX-License-Identifier: MIT
- * Copyright (c) 2026 Habil Eren Türker
- *
  * File: src/handle/handle.h
- * Description: Handle functions for the program.
+ * Description: Handle functions for ktul.
  */
 
 #ifndef HANDLE_H

@@ -1,9 +1,7 @@
+// SPDX-License-Identifier: MIT
 /*
- * SPDX-License-Identifier: MIT
- * Copyright (c) 2026 Habil Eren Türker
- *
  * File: src/main.c
- * Description: Main entry point for the program.
+ * Description: Main entry point for ktul.
  */
 
 #include "./handle/handle.h"
@@ -22,27 +20,24 @@
 
 static void print_usage(void)
 {
-	printf("Usage: ktul [OPTIONS] <patch-file>...\n\n"
-	       "Options:\n"
-	       "  -a, --annotate          Add --annotate flag to git send-email\n"
-	       "  -d, --dry-run           Add --dry-run flag to git send-email\n"
-	       "  -n, --no-cc             Exclude CC recipients (maintainers only)\n"
-	       "  -c, --confirm           Add --confirm=always to git send-email\n"
-	       "  -p, --checkpatch        Run checkpatch.pl with strict rules\n"
-	       "  -r, --get-recipients    Run get_maintainer.pl to fetch recipients\n"
-	       "  -v, --version           Display the version of ktul\n"
-	       "  -t, --test              Run virtual testing\n"
-	       "  -h, --help              Display this help message and exit\n"
-	       "  -D, --dep3 <commit-url> Add --dep3 flag\n"
-	       "  -b, --bug <bug-no>      Add --bug flag\n"
-	       "  -q, --quilt-import      Add --quilt-import flag\n"
-	       "  -C, --changelog         Add --changelog flag\n"
-	       "  -S, --cve-check <CVE-ID> Add --cve-check flag\n"
-	       "  -Q, --quiet             Add --quiet flag\n"
-	       "  -f, --config <file>     Specify a custom config file path\n"
-	       "  -o, --output <file>     Specify an output file for the command\n"
-	       "  -V, --verbose           Enable verbose output for debugging\n"
-	       "\n");
+	(void)printf(
+		"Usage: ktul [OPTIONS] <patch-file>...\n\n"
+		"Options:\n"
+		"  -a, --annotate          Add --annotate flag to git send-email\n"
+		"  -d, --dry-run           Add --dry-run flag to git send-email\n"
+		"  -n, --no-cc             Exclude CC recipients (maintainers only)\n"
+		"  -c, --confirm           Add --confirm=always to git send-email\n"
+		"  -p, --checkpatch        Run checkpatch.pl with strict rules\n"
+		"  -r, --get-recipients    Run get_maintainer.pl to fetch recipients\n"
+		"  -v, --version           Display the version of ktul\n"
+		"  -t, --test              Run virtual testing\n"
+		"  -h, --help              Display this help message and exit\n"
+		"  -D, --dep3 <commit-url> Add --dep3 flag\n"
+		"  -b, --bug <bug-no>      Add --bug flag\n"
+		"  -q, --quilt-import      Add --quilt-import flag\n"
+		"  -C, --changelog         Add --changelog flag\n"
+		"  -S, --cve-check <CVE-ID> Add --cve-check flag\n"
+		"\n");
 }
 
 int main(int argc, char *argv[])
@@ -67,19 +62,16 @@ int main(int argc, char *argv[])
 		{ "quilt-import", no_argument, 0, 'q' },
 		{ "changelog", no_argument, 0, 'C' },
 		{ "cve-check", required_argument, 0, 'S' },
-		{ "quiet", no_argument, 0, 'Q' },
 
 		/* Flags for general management */
 		{ "help", no_argument, 0, 'h' },
 		{ "version", no_argument, 0, 'v' },
-		{ "config", required_argument, 0, 'f' },
-		{ "output", required_argument, 0, 'o' },
-		{ "verbose", no_argument, 0, 'V' },
 		{ 0, 0, 0, 0 }
 	};
 
-	while ((opt = getopt_long(argc, argv, "adncprhvtCD:b:q:S:Qf:o:V",
-				  long_options, NULL)) != -1) {
+	// Parse command-line options
+	while ((opt = getopt_long(argc, argv, "adncprhvtCD:b:qS:", long_options,
+				  NULL)) != -1) {
 		switch (opt) {
 		case 'a':
 			flags |= FLAG_ANNOTATE;
@@ -126,29 +118,20 @@ int main(int argc, char *argv[])
 			flags |= FLAG_CVE_CHECK;
 			opts.cve_id = optarg;
 			break;
-		case 'f':
-			flags |= FLAG_CONFIG;
-			opts.config_path = optarg;
-			break;
-		case 'o':
-			flags |= FLAG_OUTPUT;
-			opts.output_path = optarg;
-			break;
-		case 'V':
-			flags |= FLAG_VERBOSE;
-			break;
 		default:
 			handle_error(
 				"Invalid option. Use -h or --help for usage information.");
 		}
 	}
 
+	// Check if at least one patch file is provided
 	if (optind >= argc && !(flags & FLAG_HELP) && !(flags & FLAG_VERSION) &&
 	    !(flags & FLAG_VIRTUAL_TESTING) && !(flags & FLAG_CVE_CHECK)) {
 		handle_error(
 			"Patch file missing. Use -h or --help for usage information.");
 	}
 
+	// Remaining arguments are patch files
 	int patch_count = argc - optind;
 	char **patch_files = &argv[optind];
 
@@ -157,6 +140,7 @@ int main(int argc, char *argv[])
 
 	const char *home = getenv("HOME");
 
+	// Load configuration from the specified config file or default location
 	if (home) {
 		static const char config_suffix[] = "/.ktulconfig";
 		size_t home_len = strlen(home);
@@ -165,16 +149,18 @@ int main(int argc, char *argv[])
 			handle_error(
 				"HOME path is too long for the config path.");
 		}
-		memcpy(config_path, home, home_len);
-		memcpy(config_path + home_len, config_suffix,
-		       sizeof(config_suffix));
+		(void)memcpy(config_path, home, home_len);
+		(void)memcpy(config_path + home_len, config_suffix,
+			     sizeof(config_suffix));
 	} else {
-		memcpy(config_path, ".ktulconfig", sizeof(".ktulconfig"));
+		(void)memcpy(config_path, ".ktulconfig", sizeof(".ktulconfig"));
 	}
 
 	if (load_config(config_path, &config) != 0) {
 		handle_warning("Config file not found. Using default values.");
-		save_config(config_path, &config);
+		if (save_config(config_path, &config) != 0) {
+			handle_error("Failed to save config");
+		}
 	}
 
 	if (flags == 0) {
@@ -182,6 +168,8 @@ int main(int argc, char *argv[])
 			"No flags specified. Defaulting to --checkpatch and --get-recipients.");
 		flags = FLAG_CHECKPATCH | FLAG_GET_RECIPIENTS;
 	}
+
+	// Handle the specified flags and execute corresponding commands
 
 	if (flags & FLAG_CHECKPATCH) {
 		for (int i = 0; i < patch_count; i++) {
@@ -215,7 +203,7 @@ int main(int argc, char *argv[])
 					recipients_cmd, &recipients_output);
 				free(recipients_cmd);
 
-				if (ret != 0 || recipients_output == NULL) {
+				if ((ret != 0) || (recipients_output == NULL)) {
 					free(recipients_output);
 					free(merged_recipients);
 					handle_error(
@@ -249,28 +237,28 @@ int main(int argc, char *argv[])
 			if (email_command != NULL) {
 				handle_success(
 					"Generated git send-email command:");
-				printf("\n%s\n", email_command);
+				(void)printf("\n%s\n", email_command);
 				free(email_command);
 			}
 		}
 	}
 
 	if (flags & FLAG_VIRTUAL_TESTING) {
-		run_virtual_testing_command(config_path, flags);
+		if (run_virtual_testing_command(config_path, flags) != 0) {
+			return EXIT_FAILURE;
+		}
 	}
 
-	if (flags & FLAG_DEP3 || flags & FLAG_BUG ||
-	    flags & FLAG_QUILT_IMPORT || flags & FLAG_CHANGELOG ||
-	    flags & FLAG_CVE_CHECK) {
+	// Handle Debian packaging management flags
+	if ((flags & FLAG_DEP3) || (flags & FLAG_BUG) ||
+	    (flags & FLAG_QUILT_IMPORT) || (flags & FLAG_CHANGELOG) ||
+	    (flags & FLAG_CVE_CHECK)) {
 		opts.flags = flags;
-		run_deb_pkg_management_command(config_path, &opts, patch_files,
-					       patch_count);
-	}
-
-	if (flags & FLAG_CONFIG || flags & FLAG_OUTPUT ||
-	    flags & FLAG_VERBOSE) {
-		handle_warning(
-			"General management flags are not yet implemented.");
+		if (run_deb_pkg_management_command(config_path, &opts,
+						   patch_files,
+						   patch_count) != 0) {
+			return EXIT_FAILURE;
+		}
 	}
 
 	return EXIT_SUCCESS;

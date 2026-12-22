@@ -1,9 +1,7 @@
+/* SPDX-License-Identifier: MIT */
 /*
- * SPDX-License-Identifier: MIT
- * Copyright (c) 2026 Habil Eren Türker
- *
  * File: src/input/input.h
- * Description: Input handling functions for the program.
+ * Description: Input handling functions for ktul.
  */
 
 #ifndef INPUT_H

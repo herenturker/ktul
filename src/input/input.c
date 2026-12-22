@@ -1,9 +1,7 @@
+// SPDX-License-Identifier: MIT
 /*
- * SPDX-License-Identifier: MIT
- * Copyright (c) 2026 Habil Eren Türker
- *
  * File: src/input/input.c
- * Description: Input handling functions for the program.
+ * Description: Input handling functions for ktul.
  */
 
 #include "input.h"
@@ -14,6 +12,13 @@
 #include <string.h>
 #include <stdint.h>
 
+/**
+ * @brief Get the emailing list object
+ * 
+ * @param input Input string containing email addresses and roles.
+ * @return char*** emailing list array, where [0] is maintainers and [1] is others.
+ * @return NULL on error.
+ */
 char ***get_emailing_list(const char *input)
 {
 	if (input == NULL) {
@@ -21,7 +26,7 @@ char ***get_emailing_list(const char *input)
 		return NULL;
 	}
 
-	char ***emailing_list = malloc(2 * sizeof(*emailing_list));
+	char ***emailing_list = (char ***)malloc(2 * sizeof(*emailing_list));
 
 	if (!emailing_list) {
 		handle_error("Failed to allocate memory for emailing list.");
@@ -61,7 +66,7 @@ char ***get_emailing_list(const char *input)
 					char **tmp = realloc(
 						maintainers,
 						(m_count + 2) * sizeof(char *));
-					if (tmp) {
+					if (tmp != NULL) {
 						maintainers = tmp;
 						maintainers[m_count++] = addr;
 						maintainers[m_count] = NULL;
@@ -72,7 +77,7 @@ char ***get_emailing_list(const char *input)
 					char **tmp = realloc(
 						others,
 						(o_count + 2) * sizeof(char *));
-					if (tmp) {
+					if (tmp != NULL) {
 						others = tmp;
 						others[o_count++] = addr;
 						others[o_count] = NULL;
@@ -86,8 +91,9 @@ char ***get_emailing_list(const char *input)
 			free(role);
 		}
 
-		if (!line_end)
+		if (!line_end) {
 			break;
+		}
 		line_start = line_end + 1;
 	}
 
@@ -96,6 +102,14 @@ char ***get_emailing_list(const char *input)
 	return emailing_list;
 }
 
+/**
+ * @brief Create a formatted email list string from the emailing list object.
+ * 
+ * @param input Emailing list object containing maintainers and others.
+ * @param flags Flags to control the output format (e.g., FLAG_NO_CC).
+ * @return char* Formatted email list string.
+ * @return NULL on error.
+ */
 char *create_email_list(char ***input, uint32_t flags)
 {
 	if (input == NULL) {
@@ -128,7 +142,7 @@ char *create_email_list(char ***input, uint32_t flags)
 		}
 	}
 
-	char *email_list = malloc(email_list_len);
+	char *email_list = (char *)malloc(email_list_len);
 
 	if (email_list == NULL) {
 		handle_error("Failed to allocate memory for email list.");
@@ -141,11 +155,11 @@ char *create_email_list(char ***input, uint32_t flags)
 		for (size_t i = 0; maintainers[i] != NULL; ++i) {
 			size_t address_len = strlen(maintainers[i]);
 
-			memcpy(cursor, to_prefix, to_prefix_len);
+			(void)memcpy(cursor, to_prefix, to_prefix_len);
 			cursor += to_prefix_len;
-			memcpy(cursor, maintainers[i], address_len);
+			(void)memcpy(cursor, maintainers[i], address_len);
 			cursor += address_len;
-			memcpy(cursor, suffix, suffix_len);
+			(void)memcpy(cursor, suffix, suffix_len);
 			cursor += suffix_len;
 		}
 	}
@@ -154,11 +168,11 @@ char *create_email_list(char ***input, uint32_t flags)
 		for (size_t i = 0; others[i] != NULL; ++i) {
 			size_t address_len = strlen(others[i]);
 
-			memcpy(cursor, cc_prefix, cc_prefix_len);
+			(void)memcpy(cursor, cc_prefix, cc_prefix_len);
 			cursor += cc_prefix_len;
-			memcpy(cursor, others[i], address_len);
+			(void)memcpy(cursor, others[i], address_len);
 			cursor += address_len;
-			memcpy(cursor, suffix, suffix_len);
+			(void)memcpy(cursor, suffix, suffix_len);
 			cursor += suffix_len;
 		}
 	}
@@ -168,6 +182,14 @@ char *create_email_list(char ***input, uint32_t flags)
 	return email_list;
 }
 
+/**
+ * @brief Get the input string from command-line arguments.
+ * 
+ * @param argc Argument count.
+ * @param argv Argument vector.
+ * @return char* Concatenated input string from arguments.
+ * @return NULL on error.
+ */
 char *get_input(int argc, char **argv)
 {
 	if (argc < 2 || argv == NULL) {
@@ -181,7 +203,7 @@ char *get_input(int argc, char **argv)
 		total_len += strlen(argv[i]) + (i < argc - 1 ? 1 : 0);
 	}
 
-	char *result = malloc(total_len);
+	char *result = (char *)malloc(total_len);
 
 	if (result == NULL) {
 		return NULL;
@@ -192,7 +214,7 @@ char *get_input(int argc, char **argv)
 	for (int i = 1; i < argc; i++) {
 		size_t argument_len = strlen(argv[i]);
 
-		memcpy(cursor, argv[i], argument_len);
+		(void)memcpy(cursor, argv[i], argument_len);
 		cursor += argument_len;
 		if (i < argc - 1) {
 			*cursor++ = ' ';
@@ -203,6 +225,11 @@ char *get_input(int argc, char **argv)
 	return result;
 }
 
+/**
+ * @brief Free the memory allocated for the emailing list object.
+ * 
+ * @param emailing_list Emailing list object to be freed.
+ */
 void free_emailing_list(char ***emailing_list)
 {
 	if (emailing_list == NULL) {

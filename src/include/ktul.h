@@ -1,7 +1,5 @@
+/* SPDX-License-Identifier: MIT */
 /*
- * SPDX-License-Identifier: MIT
- * Copyright (c) 2026 Habil Eren Türker
- *
  * File: src/include/ktul.h
  * Description: Information on ktul.
  */
@@ -14,18 +12,31 @@
 #define KTUL_NAME "ktul"
 #define KTUL_DESCRIPTION \
 	"A lightweight CLI tool to automate patch validation,\nrecipient discovery and command generation\nfor Linux kernel development."
+
+#ifndef KTUL_VERSION
+#define KTUL_VERSION "0.3.0"
+#endif
+
 #define KTUL_VERSION_MAJOR 0
 #define KTUL_VERSION_MINOR 3
 #define KTUL_VERSION_PATCH 0
-#define KTUL_VERSION_FULL_NAME "0.3.0-alpha"
+
+/* Injected by Makefile (-DKTUL_VERSION=\"...\"); falls back to "0.3.0" */
+#define KTUL_VERSION_FULL_NAME KTUL_VERSION
 
 #define KTUL_ORIGINAL_AUTHOR "Habil Eren Türker"
 #define KTUL_YEAR 2026
 #define KTUL_LICENSE "MIT License"
-#define KTUL_REPO_URL "https://github.com/herenturker/ktul"
+#define KTUL_REPO_URL "https://salsa.debian.org/herenturker/ktul"
 #define KTUL_BUG_REPORT "https://github.com/herenturker/ktul/issues"
 
-#define KTUL_BUILD_DATE __DATE__ " " __TIME__
+#ifndef KTUL_BUILD_DATE
+#define KTUL_BUILD_DATE "unknown"
+#endif
+
+#ifndef KTUL_BUILD_TIMESTAMP
+#define KTUL_BUILD_TIMESTAMP "unknown"
+#endif
 
 #if defined(__clang__)
 #define KTUL_COMPILER "Clang " __clang_version__
@@ -72,7 +83,7 @@
 
 static inline void print_version(void)
 {
-	printf("%s", KTUL_VERSION_BANNER);
+	(void)printf("%s", KTUL_VERSION_BANNER);
 }
 
 #endif // KTUL_H

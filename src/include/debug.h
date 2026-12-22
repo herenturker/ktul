@@ -1,9 +1,7 @@
+/* SPDX-License-Identifier: MIT */
 /*
- * SPDX-License-Identifier: MIT
- * Copyright (c) 2026 Habil Eren Türker
- *
  * File: src/include/debug.h
- * Description: Debugging functions for the program.
+ * Description: Debugging functions for ktul.
  */
 
 #ifdef DEBUG

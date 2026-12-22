@@ -1,9 +1,7 @@
+/* SPDX-License-Identifier: MIT */
 /*
- * SPDX-License-Identifier: MIT
- * Copyright (c) 2026 Habil Eren Türker
- *
  * File: src/config/config.h
- * Description: Configuration handling functions and structs for the program.
+ * Description: Configuration handling functions and structs for ktul.
  */
 
 #ifndef CONFIG_H
@@ -12,6 +10,9 @@
 #define MAX_PATH_LEN 512
 #define LINE_BUF_SIZE 1024
 
+/**
+ * @brief Structure to hold configuration values for ktul.
+ */
 typedef struct {
 	char patch_dir[MAX_PATH_LEN];
 	char checkpatch_path[MAX_PATH_LEN];
