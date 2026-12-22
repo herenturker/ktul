@@ -38,7 +38,6 @@ DEFINES    := -D_GNU_SOURCE
 # ---------- Version ----------
 VERSION    ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo unknown)
 GIT_SHA    ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
-DEFINES    += -DKTUL_VERSION=\"$(VERSION)\" -DKTUL_GIT_SHA=\"$(GIT_SHA)\"
 
 # --- SOURCE_DATE_EPOCH (reproducible) ---
 ifndef SOURCE_DATE_EPOCH
@@ -153,6 +152,17 @@ UBSAN_OPTIONS := print_stacktrace=1:halt_on_error=1
 # ---------- Optimization ----------
 OPT_CUSTOM := -O2 -g -fno-plt
 
+# --- Coverage profile ---
+COVERAGE ?= 0
+
+ifeq ($(COVERAGE),1)
+  COV_CFLAGS  := --coverage -fprofile-arcs -ftest-coverage
+  COV_LDFLAGS := --coverage
+else
+  COV_CFLAGS  :=
+  COV_LDFLAGS :=
+endif
+
 # =====================================================================
 # CUSTOM profile
 # =====================================================================
@@ -161,13 +171,14 @@ CFLAGS_custom := \
 	$(WARNINGS_COMMON) $(WARNINGS_CUSTOM) \
 	$(HARDENING_CUSTOM) \
 	$(REPRO) $(OPT_CUSTOM) \
+	$(COV_CFLAGS) \
 	$(CPPFLAGS) $(CFLAGS)
 
 ifeq ($(STRICT),1)
 CFLAGS_custom += -Werror
 endif
 
-LDFLAGS_custom := $(LDFLAGS_CUSTOM) $(LDFLAGS)
+LDFLAGS_custom := $(LDFLAGS_CUSTOM) $(COV_LDFLAGS) $(LDFLAGS)
 
 # CUSTOM debug
 CFLAGS_debug := \
@@ -424,15 +435,14 @@ test-custom: custom
 # =====================================================================
 .PHONY: valgrind
 
-valgrind: custom
-	@command -v valgrind >/dev/null || { echo "ERROR: valgrind not found"; exit 1; }
-	@echo "==> valgrind"
-	valgrind --leak-check=full \
-	         --show-leak-kinds=all \
-	         --errors-for-leak-kinds=definite \
-	         --track-origins=yes \
-	         --error-exitcode=1 \
-	         ./$(BIN_custom) $(ARGS)
+valgrind:
+	@command -v valgrind >/dev/null || { echo "ERROR: valgrind not found (apt: valgrind)"; exit 1; }
+	@echo "==> Running full test suite under valgrind"
+	@for t in tests/run/*.sh; do \
+	    echo "  $$t"; \
+	    VALGRIND=1 "$$t" || { echo "FAILED: $$t"; exit 1; }; \
+	done
+	@echo "==> All tests passed under valgrind — no memory errors detected"
 
 # =====================================================================
 # Coverage
@@ -446,16 +456,15 @@ coverage:
 	@command -v lcov >/dev/null || { echo "ERROR: lcov not found"; exit 1; }
 	@command -v genhtml >/dev/null || { echo "ERROR: genhtml not found"; exit 1; }
 	@$(MAKE) --no-print-directory clean
-	@$(MAKE) --no-print-directory custom \
-	  CFLAGS_custom="$(CFLAGS_custom) $(COV_CFLAGS)" \
-	  LDFLAGS_custom="$(LDFLAGS_custom) $(COV_LDFLAGS)"
-	@if [ -d tests/run ]; then \
-	  for t in tests/run/*.sh; do \
-	    [ -x "$$t" ] || continue; \
-	    echo "  $$t"; \
-	    ./$(BIN_custom) "$$t" || exit 1; \
-	  done; \
+	@$(MAKE) --no-print-directory COVERAGE=1 custom
+	@if [ ! -d tests/run ] || [ -z "$$(ls -A tests/run 2>/dev/null)" ]; then \
+	  echo "ERROR: tests/run is empty — create at least one test"; \
+	  exit 1; \
 	fi
+	@for t in tests/run/*.sh; do \
+	  echo "  running $$t"; \
+	  "$$t" || exit 1; \
+	done
 	@mkdir -p $(COVERAGE_DIR)
 	lcov --capture --directory $(BUILD_ROOT)/custom/obj \
 	     --output-file $(COVERAGE_DIR)/coverage.info

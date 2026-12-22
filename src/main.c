@@ -70,7 +70,7 @@ int main(int argc, char *argv[])
 	};
 
 	// Parse command-line options
-	while ((opt = getopt_long(argc, argv, "adncprhvtCD:b:q:S", long_options,
+	while ((opt = getopt_long(argc, argv, "adncprhvtCD:b:qS:", long_options,
 				  NULL)) != -1) {
 		switch (opt) {
 		case 'a':

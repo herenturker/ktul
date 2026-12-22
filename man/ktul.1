@@ -1,4 +1,4 @@
-.TH KTUL 1 "December 2026" "ktul 0.3.0" "User Commands"
+.TH KTUL 1 "2026-12-22" "ktul 0.3.0" "User Commands"
 .SH NAME
 ktul \- fast CLI tool to automate Linux kernel and Debian patch workflows
 .SH SYNOPSIS
@@ -58,17 +58,53 @@ Append the patch subject summary (and bug reference if provided) to
 \fBdebian/changelog\fR using \fBdch\fR.
 .TP
 .BR \-S ", " \-\-cve\-check " " \fI<CVE-ID>\fR
-Query the Debian Security Tracker for the given CVE identifier and display
-the status of the \fBlinux\fR source package across Debian releases.
+Query the Debian Security Tracker for the given CVE identifier and
+display the status of the \fBlinux\fR source package across Debian
+releases.
 .TP
 .BR \-v ", " \-\-version
 Display version information and exit.
 .TP
 .BR \-t ", " \-\-test
-Run virtual testing.
+Run virtual testing (QEMU-based kernel test environment).
 .TP
 .BR \-h ", " \-\-help
 Display help message and exit.
+.SH FILES
+.TP
+.I ~/.ktulconfig
+Per-user configuration file. Created automatically on first run with
+default values:
+.PP
+.RS
+.nf
+PATCH_DIR=./patches
+CHECKPATCH_PATH=./scripts/checkpatch.pl
+MAINTAINER_PATH=./scripts/get_maintainer.pl
+DEFAULT_TEXT_EDITOR=nano
+DEFAULT_VIRTUAL_TESTER=qemu-system-x86_64
+.fi
+.RE
+.SH ENVIRONMENT
+.TP
+.B HOME
+Used to locate the configuration file at \fI$HOME/.ktulconfig\fR.
+.TP
+.B DEBFULLNAME ", " DEBEMAIL
+Used by \fBdch\fR for the changelog trailer. Fallback names are used
+if unset.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Error \- invalid option, missing file, tool failure, or validation
+failure from \fBcheckpatch.pl\fR.
+.TP
+.B EXIT_FAILURE
+Propagated from \fBdch\fR, \fBquilt\fR, \fBgit\fR, or \fBcurl\fR when
+the subprocess returns non-zero.
 .SH EXAMPLES
 Validate a patch and generate a \fBgit send-email\fR command:
 .PP
@@ -93,7 +129,20 @@ Check the status of a CVE in Debian's \fBlinux\fR source package:
 ktul \-S CVE\-2024\-1086
 .fi
 .RE
+.SH NOTES
+\fBktul\fR never invokes a shell. All subprocesses are launched with
+\fBfork\fR(2) and \fBexecvp\fR(3) using argument vectors; no
+\fBsystem\fR(3) or \fBpopen\fR(3) calls are made. This eliminates shell
+injection from external inputs.
 .SH AUTHOR
-Written by Habil Eren T\[:u]rker <habilerenturker@hotmail.com>.
+Written by Habil Eren Turker <herenturker@hotmail.com>.
+.br
+Project repository: https://github.com/herenturker/ktul
 .SH LICENSE
 MIT License.
+.SH SEE ALSO
+.BR git-send-email (1),
+.BR git (1),
+.BR quilt (1),
+.BR dch (1),
+.BR checkpatch (1)

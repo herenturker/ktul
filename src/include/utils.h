@@ -23,11 +23,11 @@
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
 #endif
 
-#define CHECK_IO(expr)                                                 \
-	do {                                                           \
-		if ((expr) < 0) {                                      \
-			handle_warning(#expr " failed (continuing))"); \
-		}                                                      \
+#define CHECK_IO(expr)                                        \
+	do {                                                  \
+		if ((expr) < 0) {                             \
+			handle_error(#expr " failed (exit)"); \
+		}                                             \
 	} while (0)
 
 /* strftime returns size_t: 0 = failure (buffer too small) */
@@ -55,11 +55,16 @@
  */
 static inline void trim(char *str)
 {
+	if (str == NULL) {
+		return;
+	}
+
 	char *end;
 
 	while (isspace((unsigned char)*str)) {
 		str++;
 	}
+
 	if (*str == 0) {
 		return;
 	}
@@ -68,6 +73,7 @@ static inline void trim(char *str)
 	while (end > str && isspace((unsigned char)*end)) {
 		end--;
 	}
+
 	end[1] = '\0';
 }
 
@@ -291,7 +297,8 @@ static inline int run_command_with_pid(const char *cmd, char **output_out)
 static inline void append_unique_lines(char **dest, size_t *dest_len,
 				       size_t *dest_cap, const char *src)
 {
-	if (src == NULL) {
+	if (dest == NULL || dest_len == NULL || dest_cap == NULL ||
+	    src == NULL) {
 		return;
 	}
 
@@ -378,6 +385,16 @@ static inline void append_unique_lines(char **dest, size_t *dest_len,
  */
 static inline char *join_patch_files(char **files, int count)
 {
+	if (files == NULL || count < 0) {
+		return NULL;
+	}
+
+	for (int i = 0; i < count; i++) {
+		if (files[i] == NULL) {
+			return NULL;
+		}
+	}
+
 	size_t total_len = 1;
 
 	for (int i = 0; i < count; i++) {

@@ -80,6 +80,12 @@ static const struct cmd_flag send_flags[] = {
  */
 static int fallback_update_changelog(const char *summary, const char *bug_no)
 {
+	if (summary == NULL || summary[0] == '\0') {
+		handle_error(
+			"fallback_update_changelog: summary is NULL or empty");
+		return -1;
+	}
+
 	FILE *in = fopen("debian/changelog", "r");
 	FILE *out = fopen("debian/changelog.tmp", "w");
 	char first_line[LINE_BUF_SIZE];
@@ -211,6 +217,11 @@ static int run_quilt_push(void)
  */
 static int run_dch_append(const char *entry_msg)
 {
+	if (entry_msg == NULL || entry_msg[0] == '\0') {
+		handle_error("run_dch_append: entry_msg is NULL or empty");
+		return -1;
+	}
+
 	pid_t pid = fork();
 
 	if (pid < 0) {
@@ -245,6 +256,10 @@ static int run_dch_append(const char *entry_msg)
  */
 static void decode_mime_utf8(const char *src, char *dst, size_t dst_size)
 {
+	if (src == NULL || dst == NULL || dst_size == 0) {
+		return;
+	}
+
 	const char *p = src;
 	size_t out = 0;
 
@@ -284,6 +299,10 @@ static void decode_mime_utf8(const char *src, char *dst, size_t dst_size)
  */
 static char *extract_clean_subject(const char *raw_subject)
 {
+	if (raw_subject == NULL) {
+		return NULL;
+	}
+
 	const char *p = raw_subject;
 	const char *bracket_end = strchr(p, ']');
 
@@ -310,8 +329,9 @@ static char *extract_clean_subject(const char *raw_subject)
 static char *build_script_command(const char *config_path, const char *filepath,
 				  const char *key, const char *extra_args)
 {
-	if (filepath == NULL || config_path == NULL) {
-		handle_error("Invalid argument provided.");
+	if (filepath == NULL || filepath[0] == '\0' || config_path == NULL ||
+	    config_path[0] == '\0' || key == NULL || key[0] == '\0') {
+		handle_error("build_script_command: invalid arguments");
 		return NULL;
 	}
 
@@ -395,9 +415,9 @@ static char *build_script_command(const char *config_path, const char *filepath,
 char *create_email_send_command(const char *email_list, const char *file,
 				uint32_t flags)
 {
-	if (!email_list || !file) {
+	if (!email_list || !email_list[0] || !file || !file[0]) {
 		handle_error(
-			"Invalid arguments provided to create_email_send_command.");
+			"create_email_send_command: email_list or file is empty");
 		return NULL;
 	}
 
@@ -696,6 +716,16 @@ int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts,
 	if (opts == NULL) {
 		handle_error(
 			"Invalid arguments provided to run_deb_pkg_management_command.");
+		return -1;
+	}
+	if (patch_count < 0) {
+		handle_error(
+			"run_deb_pkg_management_command: negative patch_count");
+		return -1;
+	}
+	if (patch_count > 0 && patch_files == NULL) {
+		handle_error("run_deb_pkg_management_command: patch_files NULL "
+			     "with non-zero patch_count");
 		return -1;
 	}
 

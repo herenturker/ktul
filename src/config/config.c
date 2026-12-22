@@ -20,6 +20,10 @@
 static void copy_config_value(char destination[MAX_PATH_LEN],
 			      const char *source)
 {
+	if (source == NULL) {
+		return;
+	}
+
 	size_t length = strlen(source);
 
 	if (length >= MAX_PATH_LEN) {

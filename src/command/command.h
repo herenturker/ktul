@@ -11,8 +11,6 @@
 
 extern const char *command_git;
 
-#include <stdint.h>
-
 /* Flags for kernel development */
 #define FLAG_ANNOTATE (1U << 0) /* -a / --annotate */
 #define FLAG_DRY_RUN (1U << 1) /* -d / --dry-run */
