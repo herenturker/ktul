@@ -390,7 +390,7 @@ clean:
 
 distclean: clean
 	@echo "==> cleaning debian artifacts"
-	@rm -f ../ktul_*.deb ../ktul_*.dsc ../ktul_*.tar.* \
+	@rm -f ../ktul_*.deb ../ktul_*.dsc \
 	       ../ktul_*.changes ../ktul_*.buildinfo
 
 # =====================================================================
