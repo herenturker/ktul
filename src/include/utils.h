@@ -8,6 +8,7 @@
 #define UTILS_H
 
 #include "../handle/handle.h"
+#include "../sandbox/sandbox.h"
 
 #include <ctype.h>
 #include <string.h>
@@ -195,7 +196,7 @@ static inline char **split_command(const char *cmd, char **cmd_copy_out)
  *       lifecycle, including collecting its exit status using wait()
  *       or waitpid().
  */
-static inline pid_t spawn_command_async(const char *cmd)
+static inline pid_t spawn_command_async(const char *cmd, const char *patch_path)
 {
 	char *cmd_copy = NULL;
 	char **args = split_command(cmd, &cmd_copy);
@@ -215,6 +216,12 @@ static inline pid_t spawn_command_async(const char *cmd)
 	}
 
 	if (pid == 0) {
+		const char *extra_ro[] = { args[0], patch_path, NULL };
+		if (ktul_apply_sandbox(SANDBOX_PROFILE_PATCH_RO, NULL,
+				       extra_ro) != 0) {
+			_exit(EXIT_FAILURE);
+		}
+
 		execvp(args[0], args);
 		_exit(EXIT_FAILURE);
 	}
@@ -225,13 +232,17 @@ static inline pid_t spawn_command_async(const char *cmd)
 }
 
 /**
- * @brief Run a command in a child process and optionally capture its output.
- *
- * @param cmd The command to run.
- * @param output_out Pointer to store the output of the command (can be NULL).
- * @return int Exit status of the command. -1 on error.
+ * @brief 
+ * 
+ * @param cmd 
+ * @param output_out 
+ * @param profile 
+ * @param extra_ro 
+ * @return int 
  */
-static inline int run_command_with_pid(const char *cmd, char **output_out)
+static inline int run_command_with_pid(const char *cmd, char **output_out,
+				       enum ktul_sandbox_profile profile,
+				       const char *const *extra_ro)
 {
 	int pipefd[2];
 
@@ -269,16 +280,43 @@ static inline int run_command_with_pid(const char *cmd, char **output_out)
 	}
 
 	if (pid == 0) {
-		if (output_out != NULL) {
-			close(pipefd[0]);
-			if (dup2(pipefd[1], STDOUT_FILENO) == -1) {
-				_exit(EXIT_FAILURE);
+		if (profile != SANDBOX_PROFILE_NONE) {
+			size_t extra_cnt = 0;
+			if (extra_ro != NULL) {
+				while (extra_ro[extra_cnt] != NULL) {
+					extra_cnt++;
+				}
 			}
-			close(pipefd[1]);
-		}
 
-		execvp(args[0], args);
-		_exit(EXIT_FAILURE);
+			const char **merged_ro =
+				calloc(extra_cnt + 2, sizeof(char *));
+			if (merged_ro == NULL) {
+				_exit(EXIT_FAILURE);
+			} else {
+				merged_ro[0] = args[0];
+				for (size_t i = 0; i < extra_cnt; i++) {
+					merged_ro[i + 1] = extra_ro[i];
+				}
+				merged_ro[extra_cnt + 1] = NULL;
+
+				int sb_ret = ktul_apply_sandbox(profile, NULL,
+								merged_ro);
+				free((void *)merged_ro);
+				if (sb_ret != 0) {
+					_exit(EXIT_FAILURE);
+				}
+			}
+
+			if (output_out != NULL) {
+				close(pipefd[0]);
+				if (dup2(pipefd[1], STDOUT_FILENO) == -1) {
+					_exit(EXIT_FAILURE);
+				}
+				close(pipefd[1]);
+			}
+			execvp(args[0], args);
+			_exit(EXIT_FAILURE);
+		}
 	}
 
 	free(args);

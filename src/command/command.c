@@ -229,6 +229,10 @@ static int run_quilt_push(void)
 	}
 
 	if (pid == 0) {
+		if (ktul_apply_sandbox(SANDBOX_PROFILE_DEBIAN_RW, NULL, NULL) !=
+		    0) {
+			_exit(EXIT_FAILURE);
+		}
 		char cmd[] = "quilt";
 		char sub[] = "push";
 		char *args[] = { cmd, sub, NULL };
@@ -269,6 +273,10 @@ static int run_dch_append(const char *entry_msg)
 	}
 
 	if (pid == 0) {
+		if (ktul_apply_sandbox(SANDBOX_PROFILE_DEBIAN_RW, NULL, NULL) !=
+		    0) {
+			_exit(EXIT_FAILURE);
+		}
 		char cmd[] = "dch";
 		char flag[] = "-a";
 		char *args[] = { cmd, flag, (char *)(uintptr_t)entry_msg,
@@ -301,10 +309,10 @@ static void decode_mime_utf8(const char *src, char *dst, size_t dst_size)
 	}
 
 	const char *p = src;
-	size_t out = 0;
 
 	/* Check if string starts with =?UTF-8?q? or =?utf-8?Q? */
 	if (strncasecmp(p, "=?UTF-8?Q?", 10) == 0) {
+		size_t out = 0;
 		p += 10;
 		while (*p != '\0' && out + 1 < dst_size) {
 			if (p[0] == '?' && p[1] == '=') {
@@ -672,8 +680,8 @@ int run_virtual_testing_command(const char *config_path, uint32_t flags)
 			goto cleanup;
 		}
 
-		if (run_command_with_pid(default_virtual_configuration, NULL) !=
-		    0) {
+		if (run_command_with_pid(default_virtual_configuration, NULL,
+					 SANDBOX_PROFILE_NONE, NULL) != 0) {
 			handle_error("Virtual testing command failed.");
 			goto cleanup;
 		}
@@ -798,7 +806,8 @@ int run_virtual_testing_command(const char *config_path, uint32_t flags)
 		goto cleanup;
 	}
 
-	int ret = run_command_with_pid(custom_virtual_configuration, NULL);
+	int ret = run_command_with_pid(custom_virtual_configuration, NULL,
+				       SANDBOX_PROFILE_NONE, NULL);
 
 	if (ret != 0) {
 		handle_error("Virtual testing command failed.");
@@ -1448,6 +1457,10 @@ int check_debian_cve(const char *cve_id)
 	}
 
 	if (pid == 0) {
+		if (ktul_apply_sandbox(SANDBOX_PROFILE_CVE_NET, NULL, NULL) !=
+		    0) {
+			_exit(EXIT_FAILURE);
+		}
 		char arg0[] = "curl";
 		char arg1[] = "-sS";
 		char arg2[] = "--fail";

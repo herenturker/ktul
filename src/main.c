@@ -186,7 +186,8 @@ int main(int argc, char *argv[])
 				config_path, patch_files[i], flags);
 			if (check_cmd != NULL) {
 				handle_info(patch_files[i]);
-				pids[i] = spawn_command_async(check_cmd);
+				pids[i] = spawn_command_async(check_cmd,
+							      patch_files[i]);
 				free(check_cmd);
 				if (pids[i] < 0) {
 					free((void *)pids);
@@ -223,8 +224,8 @@ int main(int argc, char *argv[])
 	}
 
 	if (flags & FLAG_GET_RECIPIENTS) {
-		char **real_patches =
-			(char **)calloc((size_t)patch_count, sizeof(char *));
+		char **real_patches = (char **)calloc((size_t)patch_count + 1,
+						      sizeof(char *));
 		int real_count = 0;
 
 		for (int i = 0; i < patch_count; i++) {
@@ -240,7 +241,10 @@ int main(int argc, char *argv[])
 			if (recipients_cmd != NULL) {
 				char *recipients_output = NULL;
 				int ret = run_command_with_pid(
-					recipients_cmd, &recipients_output);
+					recipients_cmd, &recipients_output,
+					SANDBOX_PROFILE_PATCH_RO,
+					(const char *const *)real_patches);
+
 				free(recipients_cmd);
 
 				if ((ret != 0) || (recipients_output == NULL)) {

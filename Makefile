@@ -132,7 +132,7 @@ LDFLAGS_CUSTOM := \
 	-Wl,-z,defs -Wl,-z,text \
 	-Wl,--no-undefined \
 	-Wl,--build-id=sha1 \
-	-pie -flto=auto
+	-pie 
 
 ifeq ($(IS_X86_64),x86_64)
 LDFLAGS_CUSTOM += -Wl,-z,ibt,-z,shstk
