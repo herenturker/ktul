@@ -15,8 +15,10 @@
  *
  * @param message The error message to display.
  * Exits the program with a failure status after displaying the error message.
+ *
+ * @attention Caller is responsible for exit.
  */
-_Noreturn void handle_error(const char *message)
+void handle_error(const char *message)
 {
 	const char *red = color_pick(STDERR_FILENO, ANSI_BOLD_RED);
 	const char *reset = color_pick(STDERR_FILENO, ANSI_RESET);
@@ -26,7 +28,6 @@ _Noreturn void handle_error(const char *message)
 	}
 
 	(void)fprintf(stderr, "%s(ktul) [ERROR]:%s %s\n", red, reset, message);
-	exit(EXIT_FAILURE);
 }
 
 /**

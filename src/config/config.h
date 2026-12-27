@@ -21,7 +21,7 @@ typedef struct {
 	char default_virtual_tester[MAX_PATH_LEN];
 } ktul_config;
 
-int save_config(const char *filepath, const ktul_config *cfg);
-int load_config(const char *filepath, ktul_config *cfg);
+extern int save_config(const char *filepath, const ktul_config *cfg);
+extern int load_config(const char *filepath, ktul_config *cfg);
 
 #endif // CONFIG_H

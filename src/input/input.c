@@ -13,6 +13,58 @@
 #include <stdint.h>
 
 /**
+ * @brief Checks whether an address exists in a list of addresses.
+ *
+ * @details Iterates through the provided list and compares each entry
+ *          with the specified address using strcmp(). Returns immediately
+ *          when a matching address is found.
+ *
+ * @param list Array of address strings to search.
+ * @param count Number of entries in the address list.
+ * @param addr Address string to search for.
+ *
+ * @return int 1 if the address is found, 0 if it is not found or either
+ *             list or addr is NULL.
+ */
+static int address_exists(char **list, uint32_t count, const char *addr)
+{
+	if (!list || !addr) {
+		return 0;
+	}
+	for (uint32_t i = 0; i < count; i++) {
+		if (strcmp(list[i], addr) == 0) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/**
+ * @brief Removes all double-quote characters from a string.
+ *
+ * @details Modifies the input string in place by copying all characters
+ *          except double quotes ('"') toward the beginning of the buffer.
+ *          The resulting string is null-terminated.
+ *
+ * @param str Null-terminated string to process.
+ *
+ * @note The original string is modified directly.
+ * @note The function assumes str is a valid, writable, null-terminated
+ *       string.
+ */
+static void strip_quotes(char *str)
+{
+	size_t len = strlen(str);
+	size_t dst = 0;
+	for (size_t src = 0; src < len; src++) {
+		if (str[src] != '"') {
+			str[dst++] = str[src];
+		}
+	}
+	str[dst] = '\0';
+}
+
+/**
  * @brief Get the emailing list object
  * 
  * @param input Input string containing email addresses and roles.
@@ -26,8 +78,7 @@ char ***get_emailing_list(const char *input)
 		return NULL;
 	}
 
-	char ***emailing_list = (char ***)malloc(2 * sizeof(*emailing_list));
-
+	char ***emailing_list = (char ***)calloc(2, sizeof(*emailing_list));
 	if (!emailing_list) {
 		handle_error("Failed to allocate memory for emailing list.");
 		return NULL;
@@ -45,49 +96,64 @@ char ***get_emailing_list(const char *input)
 		size_t line_len = line_end ? (size_t)(line_end - line_start) :
 					     strlen(line_start);
 
-		const char *paren = memchr(line_start, '(', line_len);
+		const char *email_end = memchr(line_start, '>', line_len);
+		const char *search_from = email_end ? (email_end + 1) :
+						      line_start;
+		size_t rem_len = line_len - (size_t)(search_from - line_start);
+		const char *role_paren = memchr(search_from, '(', rem_len);
 
-		if (paren != NULL) {
-			size_t addr_len = (size_t)(paren - line_start);
-
+		if (role_paren != NULL) {
+			size_t addr_len = (size_t)(role_paren - line_start);
 			while (addr_len > 0 &&
-			       line_start[addr_len - 1] == ' ') {
+			       (line_start[addr_len - 1] == ' ' ||
+				line_start[addr_len - 1] == '\t')) {
 				addr_len--;
 			}
 
 			char *addr = strndup(line_start, addr_len);
-
 			size_t role_len =
-				line_len - (size_t)(paren - line_start);
-			char *role = strndup(paren, role_len);
+				line_len - (size_t)(role_paren - line_start);
+			char *role = strndup(role_paren, role_len);
 
 			if (addr && role) {
-				if (strcasestr(role, "maintainer") != NULL) {
-					char **tmp = realloc(
-						maintainers,
-						(m_count + 2) * sizeof(char *));
-					if (tmp != NULL) {
-						maintainers = tmp;
-						maintainers[m_count++] = addr;
-						maintainers[m_count] = NULL;
+				strip_quotes(addr);
+
+				int is_maint =
+					(strcasestr(role, "maintainer") !=
+					 NULL);
+
+				if (!address_exists(maintainers, m_count,
+						    addr) &&
+				    !address_exists(others, o_count, addr)) {
+					if (is_maint) {
+						char **tmp = (char **)realloc(
+							(void *)maintainers,
+							(m_count + 2) *
+								sizeof(char *));
+						if (tmp != NULL) {
+							maintainers = tmp;
+							maintainers[m_count++] =
+								addr;
+							maintainers[m_count] =
+								NULL;
+							addr = NULL;
+						}
 					} else {
-						free(addr);
-					}
-				} else {
-					char **tmp = realloc(
-						others,
-						(o_count + 2) * sizeof(char *));
-					if (tmp != NULL) {
-						others = tmp;
-						others[o_count++] = addr;
-						others[o_count] = NULL;
-					} else {
-						free(addr);
+						char **tmp = (char **)realloc(
+							(void *)others,
+							(o_count + 2) *
+								sizeof(char *));
+						if (tmp != NULL) {
+							others = tmp;
+							others[o_count++] =
+								addr;
+							others[o_count] = NULL;
+							addr = NULL;
+						}
 					}
 				}
-			} else {
-				free(addr);
 			}
+			free(addr);
 			free(role);
 		}
 
@@ -180,49 +246,6 @@ char *create_email_list(char ***input, uint32_t flags)
 	*cursor = '\0';
 
 	return email_list;
-}
-
-/**
- * @brief Get the input string from command-line arguments.
- * 
- * @param argc Argument count.
- * @param argv Argument vector.
- * @return char* Concatenated input string from arguments.
- * @return NULL on error.
- */
-char *get_input(int argc, char **argv)
-{
-	if (argc < 2 || argv == NULL) {
-		handle_error("Invalid arguments provided to get_input.");
-		return NULL;
-	}
-
-	size_t total_len = 1;
-
-	for (int i = 1; i < argc; i++) {
-		total_len += strlen(argv[i]) + (i < argc - 1 ? 1 : 0);
-	}
-
-	char *result = (char *)malloc(total_len);
-
-	if (result == NULL) {
-		return NULL;
-	}
-
-	char *cursor = result;
-
-	for (int i = 1; i < argc; i++) {
-		size_t argument_len = strlen(argv[i]);
-
-		(void)memcpy(cursor, argv[i], argument_len);
-		cursor += argument_len;
-		if (i < argc - 1) {
-			*cursor++ = ' ';
-		}
-	}
-	*cursor = '\0';
-
-	return result;
 }
 
 /**

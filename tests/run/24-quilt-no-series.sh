@@ -8,6 +8,6 @@ make_config
 # No debian/ directory at all
 run_capture "$KTUL_BIN" -q test.patch
 assert_exit 1 "$RUN_RC" "missing series error"
-assert_contains "$RUN_OUT" "Cannot access debian/patches/series" "error message"
+assert_contains "$RUN_OUT" "Cannot open debian/patches/series" "error message"
 
 echo "  PASS"

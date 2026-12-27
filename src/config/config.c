@@ -45,7 +45,7 @@ static void copy_config_value(char destination[MAX_PATH_LEN],
  */
 int save_config(const char *filepath, const ktul_config *cfg)
 {
-	if (filepath == NULL || cfg == NULL) {
+	if ((filepath == NULL) || (cfg == NULL)) {
 		handle_error("Invalid arguments provided to save_config.");
 		return -1;
 	}
@@ -78,7 +78,7 @@ int save_config(const char *filepath, const ktul_config *cfg)
  */
 int load_config(const char *filepath, ktul_config *cfg)
 {
-	if (filepath == NULL || cfg == NULL) {
+	if ((filepath == NULL) || (cfg == NULL)) {
 		handle_error("Invalid arguments provided to load_config.");
 		return -1;
 	}

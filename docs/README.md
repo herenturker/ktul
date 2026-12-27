@@ -23,6 +23,8 @@ lookups via the Debian Security Tracker).
 - Zero Runtime Dependencies: Standard POSIX/libc only. No shell
   invocation, no system()/popen(); all subprocesses use fork/execvp with
   argument vectors.
+- Concurrent Execution: Runs `checkpatch.pl` workers in parallel across patch series and batches `get_maintainer.pl` in a single pass.
+- Linux Landlock Sandboxing: Isolates child processes (`checkpatch.pl`, `get_maintainer.pl`, `quilt`, `dch`, and CVE queries) using `<linux/landlock.h>` syscalls with per-workload filesystem and TCP port rules, degrading gracefully on older kernels.
 
 ## Quality and Testing
 
@@ -66,6 +68,14 @@ The custom profile enables, on x86-64 and aarch64:
 - -ftrivial-auto-var-init=zero (zero-init locals)
 - -fzero-call-used-regs=used-gpr (register zeroing on return)
 - Reproducible builds -- SOURCE_DATE_EPOCH, no __DATE__/__TIME__
+
+### Runtime Sandboxing (Landlock LSM)
+
+Child processes drop ambient filesystem and network privileges via `landlock_create_ruleset()` and `landlock_restrict_self()` prior to `execvp()`:
+
+- **Patch validation & recipient discovery (`-p`, `-r`):** Read-only access to the kernel tree, patch files, and system toolchains; write access restricted to `/tmp` and device nodes (`/dev/null`, `/dev/zero`, `/dev/urandom`); all network access denied.
+- **Debian packaging (`-D`, `-q`, `-C`):** Write access scoped strictly to `./debian`, target patch files, and `/tmp`.
+- **CVE lookup (`-S`):** Read-only filesystem access with outbound TCP restricted to port `443` (HTTPS) on Landlock ABI v4+ kernels.
 
 ## Build and Install
 
@@ -212,7 +222,7 @@ to readelf and verifies RELRO, BIND_NOW, and PIE directly.
 Quick reference for common workflows:
 
     make custom STRICT=1    # build with full hardening and -Werror
-    make test               # run the 29-test suite
+    make test               # run the 30-test suite
     make valgrind           # full suite under valgrind
     make coverage           # line and function coverage report
     make audit              # MISRA + CERT + CWE + hardening
