@@ -1,12 +1,12 @@
 Package: ktul-dbgsym
 Source: ktul
-Version: 0.3.0-1
+Version: 0.4.0-1
 Auto-Built-Package: debug-symbols
 Architecture: amd64
 Maintainer: Habil Eren Türker <habilerenturker@hotmail.com>
-Installed-Size: 77
-Depends: ktul (= 0.3.0-1)
+Installed-Size: 86
+Depends: ktul (= 0.4.0-1)
 Section: debug
 Priority: optional
 Description: debug symbols for ktul
-Build-Ids: f124ab9b88f1138745f3301e2d497686db91cac0
+Build-Ids: 2bff88b3a63371535188a2052d7e9774ec6a5c97
