@@ -3,10 +3,10 @@ Source: ktul
 Version: 0.4.0-1
 Auto-Built-Package: debug-symbols
 Architecture: amd64
-Maintainer: Habil Eren Türker <habilerenturker@hotmail.com>
+Maintainer: Habil Eren Türker <herenturker@hotmail.com>
 Installed-Size: 86
 Depends: ktul (= 0.4.0-1)
 Section: debug
 Priority: optional
 Description: debug symbols for ktul
-Build-Ids: 92e702051137faefff412a23b14a39f86c6064e3
+Build-Ids: e54afa6ea69e964a066299e1d57b17068695dbab

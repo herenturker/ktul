@@ -1,10 +1,10 @@
 Source: ktul
 Section: devel
 Priority: optional
-Maintainer: Habil Eren Türker <habilerenturker@hotmail.com>
+Maintainer: Habil Eren Türker <herenturker@hotmail.com>
 Build-Depends: debhelper-compat (= 13)
 Standards-Version: 4.7.0
-Homepage: https://debian.org/herenturker/ktul
+Homepage: https://salsa.debian.org/herenturker/ktul-debian
 Rules-Requires-Root: no
 
 Package: ktul

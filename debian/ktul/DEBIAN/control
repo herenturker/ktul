@@ -1,12 +1,12 @@
 Package: ktul
 Version: 0.4.0-1
 Architecture: amd64
-Maintainer: Habil Eren Türker <habilerenturker@hotmail.com>
+Maintainer: Habil Eren Türker <herenturker@hotmail.com>
 Installed-Size: 68
 Depends: libc6 (>= 2.38), git
 Section: devel
 Priority: optional
-Homepage: https://debian.org/herenturker/ktul
+Homepage: https://salsa.debian.org/herenturker/ktul-debian
 Description: fast CLI tool to automate Linux kernel patch validation and submission
  ktul is a lightweight, zero-dependency C utility that automates running
  checkpatch.pl with strict rules, discovering maintainers and mailing lists
