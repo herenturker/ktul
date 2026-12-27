@@ -33,11 +33,11 @@ multiple standards:
 
 | Standard / Tool        | Status                                          |
 |------------------------|-------------------------------------------------|
-| MISRA C:2023           | Partial compliance (206 documented deviations)  |
+| MISRA C:2023           | Partial compliance (565 documented deviations)  |
 | CERT C                 | Clean (make check-cert)                         |
 | CWE (Flawfinder)       | 0 vulnerabilities (make check-security)         |
-| Line coverage          | 75.6% (909/1203)                                |
-| Function coverage      | 88.2% (30/34)                                   |
+| Line coverage          | 64.5% (971/1505)                                |
+| Function coverage      | 84.6% (33/39)                                   |
 | Valgrind               | 0 errors, 0 leaks (make valgrind)               |
 | Sanitizers             | ASan + UBSan clean (make debug && make run)     |
 | Reproducibility        | Verified (make repro)                           |
