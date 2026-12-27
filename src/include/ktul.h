@@ -14,14 +14,14 @@
 	"A lightweight CLI tool to automate patch validation,\nrecipient discovery and command generation\nfor Linux kernel development."
 
 #ifndef KTUL_VERSION
-#define KTUL_VERSION "0.3.0"
+#define KTUL_VERSION "0.4.0"
 #endif
 
 #define KTUL_VERSION_MAJOR 0
-#define KTUL_VERSION_MINOR 3
+#define KTUL_VERSION_MINOR 4
 #define KTUL_VERSION_PATCH 0
 
-/* Injected by Makefile (-DKTUL_VERSION=\"...\"); falls back to "0.3.0" */
+/* Injected by Makefile (-DKTUL_VERSION=\"...\"); falls back to "0.4.0" */
 #define KTUL_VERSION_FULL_NAME KTUL_VERSION
 
 #define KTUL_ORIGINAL_AUTHOR "Habil Eren Türker"

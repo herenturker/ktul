@@ -123,7 +123,7 @@ static int can_open_file(const char *path, const char *mode)
  */
 static int fallback_update_changelog(const char *summary, const char *bug_no)
 {
-	if (summary == NULL || summary[0] == '\0') {
+	if ((summary == NULL) || (summary[0] == '\0')) {
 		handle_error(
 			"fallback_update_changelog: summary is NULL or empty");
 		return -1;
@@ -261,7 +261,7 @@ static int run_quilt_push(void)
  */
 static int run_dch_append(const char *entry_msg)
 {
-	if (entry_msg == NULL || entry_msg[0] == '\0') {
+	if ((entry_msg == NULL) || (entry_msg[0] == '\0')) {
 		handle_error("run_dch_append: entry_msg is NULL or empty");
 		return -1;
 	}
@@ -304,7 +304,7 @@ static int run_dch_append(const char *entry_msg)
  */
 static void decode_mime_utf8(const char *src, char *dst, size_t dst_size)
 {
-	if (src == NULL || dst == NULL || dst_size == 0) {
+	if ((src == NULL) || (dst == NULL) || (dst_size == 0)) {
 		return;
 	}
 
@@ -377,8 +377,9 @@ static char *extract_clean_subject(const char *raw_subject)
 static char *build_script_command(const char *config_path, const char *filepath,
 				  const char *key, const char *extra_args)
 {
-	if (filepath == NULL || filepath[0] == '\0' || config_path == NULL ||
-	    config_path[0] == '\0' || key == NULL || key[0] == '\0') {
+	if ((filepath == NULL) || (filepath[0] == '\0') ||
+	    (config_path == NULL) || (config_path[0] == '\0') ||
+	    (key == NULL) || (key[0] == '\0')) {
 		handle_error("build_script_command: invalid arguments");
 		return NULL;
 	}
@@ -463,9 +464,15 @@ static char *build_script_command(const char *config_path, const char *filepath,
 char *create_email_send_command(const char *email_list, const char *file,
 				uint32_t flags)
 {
-	if (!email_list || !email_list[0] || !file || !file[0]) {
+	if ((!email_list) || (!email_list[0]) || (!file) || (!file[0])) {
 		handle_error(
 			"create_email_send_command: email_list or file is empty");
+		return NULL;
+	}
+
+	if ((flags == 0) || (flags & ~FLAG_ALL)) {
+		handle_error(
+			"create_email_send_command: invalid or empty flags");
 		return NULL;
 	}
 
@@ -537,9 +544,14 @@ char *get_recipients_command(const char *config_path, char **patches, int count,
 {
 	(void)flags;
 
-	if (config_path == NULL || config_path[0] == '\0' || patches == NULL ||
-	    count <= 0) {
+	if ((config_path == NULL) || (config_path[0] == '\0') ||
+	    (patches == NULL) || (count <= 0)) {
 		handle_error("get_recipients_command: invalid arguments");
+		return NULL;
+	}
+
+	if ((flags == 0) || (flags & ~FLAG_ALL)) {
+		handle_error("get_recipients_command: invalid or empty flags");
 		return NULL;
 	}
 
@@ -939,7 +951,7 @@ int apply_dep3_header(const char *patch_path, const char *origin_arg,
 	const char *forwarded_key = "Forwarded: ";
 	const char *author_key = "Author: ";
 
-	if (patch_path == NULL || patch_path[0] == '\0') {
+	if ((patch_path == NULL) || (patch_path[0] == '\0')) {
 		handle_error(
 			"Invalid patch path provided to apply_dep3_header.");
 		goto cleanup;
@@ -1308,7 +1320,7 @@ int update_debian_changelog(const char *patch_path, const char *bug_no)
 	char line[LINE_BUF_SIZE];
 	const char *subject_key = "Subject: ";
 
-	if (patch_path == NULL || patch_path[0] == '\0') {
+	if ((patch_path == NULL) || (patch_path[0] == '\0')) {
 		handle_error(
 			"Invalid patch path provided to update_debian_changelog.");
 		return -1;
@@ -1425,7 +1437,7 @@ int check_debian_cve(const char *cve_id)
 		goto cleanup;
 	}
 
-	if (cve_id == NULL || strncmp(cve_id, "CVE-", 4) != 0) {
+	if ((cve_id == NULL) || (strncmp(cve_id, "CVE-", 4) != 0)) {
 		handle_error(
 			"Invalid CVE ID format (expected CVE-YYYY-NNNNN).");
 		goto cleanup;

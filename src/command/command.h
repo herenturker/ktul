@@ -29,6 +29,12 @@ extern const char *command_git;
 #define FLAG_CHANGELOG (1U << 12) /* -C / --changelog */
 #define FLAG_CVE_CHECK (1U << 13) /* -S / --cve-check */
 
+#define FLAG_ALL                                                            \
+	(FLAG_ANNOTATE | FLAG_DRY_RUN | FLAG_NO_CC | FLAG_CONFIRM |         \
+	 FLAG_CHECKPATCH | FLAG_GET_RECIPIENTS | FLAG_HELP | FLAG_VERSION | \
+	 FLAG_VIRTUAL_TESTING | FLAG_DEP3 | FLAG_BUG | FLAG_QUILT_IMPORT |  \
+	 FLAG_CHANGELOG | FLAG_CVE_CHECK)
+
 /* Structure to hold command-line options */
 typedef struct {
 	uint32_t flags;

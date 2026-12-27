@@ -5,6 +5,7 @@
  */
 
 #include "sandbox.h"
+#include "../handle/handle.h"
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -122,7 +123,7 @@ static inline int ll_restrict_self(int ruleset_fd, uint32_t flags)
  */
 static int add_path_rule(int ruleset_fd, const char *path, uint64_t access)
 {
-	if (path == NULL || path[0] == '\0') {
+	if ((path == NULL) || (path[0] == '\0')) {
 		return 0;
 	}
 
@@ -272,16 +273,21 @@ int ktul_apply_sandbox(enum ktul_sandbox_profile profile,
 		       const char *const *extra_rw_paths,
 		       const char *const *extra_ro_paths)
 {
+	int status = -1;
+	int ruleset_fd = -1;
+	char *git_cfg = NULL;
+	char *git_dir = NULL;
+
 	if (profile == SANDBOX_PROFILE_NONE) {
 		return 0;
 	}
 
 	int abi = ll_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
 	if (abi < 0) {
-		if (errno == ENOSYS || errno == EOPNOTSUPP) {
-			return 0;
+		if ((errno == ENOSYS) || (errno == EOPNOTSUPP)) {
+			status = 0;
 		}
-		return -1;
+		goto cleanup;
 	}
 
 	struct landlock_ruleset_attr attr = { 0 };
@@ -314,9 +320,9 @@ int ktul_apply_sandbox(enum ktul_sandbox_profile profile,
 	}
 #endif
 
-	int ruleset_fd = ll_create_ruleset(&attr, sizeof(attr), 0);
+	ruleset_fd = ll_create_ruleset(&attr, sizeof(attr), 0);
 	if (ruleset_fd < 0) {
-		return -1;
+		goto cleanup;
 	}
 
 	uint64_t ro_access =
@@ -330,8 +336,7 @@ int ktul_apply_sandbox(enum ktul_sandbox_profile profile,
 					      "/lib64", "/etc", NULL };
 
 	if (add_path_list(ruleset_fd, sys_ro, ro_access) < 0) {
-		close(ruleset_fd);
-		return -1;
+		goto cleanup;
 	}
 
 	uint64_t dev_rw =
@@ -340,50 +345,59 @@ int ktul_apply_sandbox(enum ktul_sandbox_profile profile,
 	if (add_path_rule(ruleset_fd, "/dev/null", dev_rw) < 0 ||
 	    add_path_rule(ruleset_fd, "/dev/zero", dev_rw) < 0 ||
 	    add_path_rule(ruleset_fd, "/dev/urandom", dev_rw) < 0) {
-		close(ruleset_fd);
-		return -1;
+		goto cleanup;
 	}
 
 	if (profile == SANDBOX_PROFILE_PATCH_RO) {
 		if (add_path_rule(ruleset_fd, ".", ro_access) < 0 ||
 		    add_path_rule(ruleset_fd, "/tmp", rw_access) < 0) {
-			close(ruleset_fd);
-			return -1;
+			goto cleanup;
 		}
 
 		const char *home = getenv("HOME");
 		if (home != NULL && home[0] != '\0') {
-			char git_cfg[4096];
-			char git_dir[4096];
-			int n1 = snprintf(git_cfg, sizeof(git_cfg),
-					  "%s/.gitconfig", home);
-			int n2 = snprintf(git_dir, sizeof(git_dir),
-					  "%s/.config/git", home);
-			if (n1 > 0 && (size_t)n1 < sizeof(git_cfg)) {
+			const size_t path_max = 4096;
+
+			git_cfg = malloc(path_max);
+			if (git_cfg == NULL) {
+				handle_error(
+					"Failed to allocate memory for git_cfg.");
+				goto cleanup;
+			}
+
+			git_dir = malloc(path_max);
+			if (git_dir == NULL) {
+				handle_error(
+					"Failed to allocate memory for git_dir.");
+				goto cleanup;
+			}
+
+			int n1 = snprintf(git_cfg, path_max, "%s/.gitconfig",
+					  home);
+			int n2 = snprintf(git_dir, path_max, "%s/.config/git",
+					  home);
+
+			if (n1 > 0 && (size_t)n1 < path_max) {
 				if (add_path_rule(ruleset_fd, git_cfg,
 						  ro_access) < 0) {
-					close(ruleset_fd);
-					return -1;
+					goto cleanup;
 				}
 			}
-			if (n2 > 0 && (size_t)n2 < sizeof(git_dir)) {
+			if (n2 > 0 && (size_t)n2 < path_max) {
 				if (add_path_rule(ruleset_fd, git_dir,
 						  ro_access) < 0) {
-					close(ruleset_fd);
-					return -1;
+					goto cleanup;
 				}
 			}
 		}
 	} else if (profile == SANDBOX_PROFILE_DEBIAN_RW) {
 		if (add_path_rule(ruleset_fd, "./debian", rw_access) < 0 ||
 		    add_path_rule(ruleset_fd, "/tmp", rw_access) < 0) {
-			close(ruleset_fd);
-			return -1;
+			goto cleanup;
 		}
 	} else if (profile == SANDBOX_PROFILE_CVE_NET) {
 		if (add_path_rule(ruleset_fd, "/tmp", ro_access) < 0) {
-			close(ruleset_fd);
-			return -1;
+			goto cleanup;
 		}
 #ifdef LANDLOCK_ACCESS_NET_CONNECT_TCP
 		if (abi >= 4) {
@@ -394,8 +408,7 @@ int ktul_apply_sandbox(enum ktul_sandbox_profile profile,
 			};
 			if (ll_add_rule(ruleset_fd, LANDLOCK_RULE_NET_PORT,
 					&net_attr, 0) < 0) {
-				close(ruleset_fd);
-				return -1;
+				goto cleanup;
 			}
 		}
 #endif
@@ -403,20 +416,32 @@ int ktul_apply_sandbox(enum ktul_sandbox_profile profile,
 
 	if (add_path_list(ruleset_fd, extra_ro_paths, ro_access) < 0 ||
 	    add_path_list(ruleset_fd, extra_rw_paths, rw_access) < 0) {
-		close(ruleset_fd);
-		return -1;
+		goto cleanup;
 	}
 
 	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0) {
-		close(ruleset_fd);
-		return -1;
+		goto cleanup;
 	}
 
 	if (ll_restrict_self(ruleset_fd, 0) < 0) {
-		close(ruleset_fd);
-		return -1;
+		goto cleanup;
 	}
 
-	close(ruleset_fd);
-	return 0;
+	status = 0;
+
+cleanup:
+	if (git_cfg != NULL) {
+		free(git_cfg);
+	}
+	if (git_dir != NULL) {
+		free(git_dir);
+	}
+	if (ruleset_fd >= 0) {
+		if (close(ruleset_fd) < 0) {
+			handle_error("Failed to close ruleset_fd.");
+			status = -1;
+		}
+	}
+
+	return status;
 }
