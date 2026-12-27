@@ -212,6 +212,7 @@ The doctor target checks each tool and prints whether it is installed.
 | debhelper       | debian/rules               | Debian packaging helpers       |
 | devscripts      | deb-release, dch           | Debian developer tools         |
 | lintian         | (manual)                   | Debian package lint            |
+| devscripts      | dch                        | Debian developer tools         |
 
 Note: hardening-check and checksec are interchangeable; ktul uses
 whichever is present. If both are missing, check-hardening falls back
