@@ -121,6 +121,7 @@ int main(int argc, char *argv[])
 		default:
 			handle_error(
 				"Invalid option. Use -h or --help for usage information.");
+			exit(EXIT_FAILURE);
 		}
 	}
 
@@ -129,6 +130,7 @@ int main(int argc, char *argv[])
 	    !(flags & FLAG_VIRTUAL_TESTING) && !(flags & FLAG_CVE_CHECK)) {
 		handle_error(
 			"Patch file missing. Use -h or --help for usage information.");
+		exit(EXIT_FAILURE);
 	}
 
 	// Remaining arguments are patch files
@@ -148,6 +150,7 @@ int main(int argc, char *argv[])
 		if (home_len > sizeof(config_path) - sizeof(config_suffix)) {
 			handle_error(
 				"HOME path is too long for the config path.");
+			exit(EXIT_FAILURE);
 		}
 		(void)memcpy(config_path, home, home_len);
 		(void)memcpy(config_path + home_len, config_suffix,
@@ -160,6 +163,7 @@ int main(int argc, char *argv[])
 		handle_warning("Config file not found. Using default values.");
 		if (save_config(config_path, &config) != 0) {
 			handle_error("Failed to save config");
+			exit(EXIT_FAILURE);
 		}
 	}
 
@@ -170,33 +174,69 @@ int main(int argc, char *argv[])
 	}
 
 	// Handle the specified flags and execute corresponding commands
-
 	if (flags & FLAG_CHECKPATCH) {
+		pid_t *pids = calloc((size_t)patch_count, sizeof(pid_t));
+		if (!pids) {
+			handle_error("Memory allocation failed.");
+			exit(EXIT_FAILURE);
+		}
+
 		for (int i = 0; i < patch_count; i++) {
 			char *check_cmd = check_patch_command(
 				config_path, patch_files[i], flags);
 			if (check_cmd != NULL) {
 				handle_info(patch_files[i]);
-				int ret = run_command_with_pid(check_cmd, NULL);
-
+				pids[i] = spawn_command_async(check_cmd);
 				free(check_cmd);
-				if (ret != 0) {
+				if (pids[i] < 0) {
+					free((void *)pids);
 					handle_error(
-						"checkpatch reported errors or warnings.");
+						"Failed to spawn checkpatch.");
+					exit(EXIT_FAILURE);
+				}
+			} else {
+				free((void *)pids);
+				handle_error(
+					"Failed to open patch file for reading.");
+				exit(EXIT_FAILURE);
+			}
+		}
+
+		int any_failed = 0;
+		for (int i = 0; i < patch_count; i++) {
+			if (pids[i] > 0) {
+				int status = 0;
+				if (waitpid(pids[i], &status, 0) == -1 ||
+				    !WIFEXITED(status) ||
+				    WEXITSTATUS(status) != 0) {
+					any_failed = 1;
 				}
 			}
+		}
+		free(pids);
+
+		if (any_failed) {
+			handle_error("checkpatch reported errors or warnings.");
+			exit(EXIT_FAILURE);
 		}
 		handle_success("All patches passed checkpatch.");
 	}
 
 	if (flags & FLAG_GET_RECIPIENTS) {
-		char *merged_recipients = NULL;
-		size_t merged_len = 0;
-		size_t merged_cap = 0;
+		char **real_patches =
+			(char **)calloc((size_t)patch_count, sizeof(char *));
+		int real_count = 0;
 
 		for (int i = 0; i < patch_count; i++) {
+			if (strstr(patch_files[i], "cover-letter") == NULL) {
+				real_patches[real_count++] = patch_files[i];
+			}
+		}
+
+		if (real_count > 0) {
 			char *recipients_cmd = get_recipients_command(
-				config_path, patch_files[i], flags);
+				config_path, real_patches, real_count, flags);
+
 			if (recipients_cmd != NULL) {
 				char *recipients_output = NULL;
 				int ret = run_command_with_pid(
@@ -205,42 +245,37 @@ int main(int argc, char *argv[])
 
 				if ((ret != 0) || (recipients_output == NULL)) {
 					free(recipients_output);
-					free(merged_recipients);
+					free((void *)real_patches);
 					handle_error(
 						"Failed to fetch recipients.");
+					exit(EXIT_FAILURE);
 				}
 
-				append_unique_lines(&merged_recipients,
-						    &merged_len, &merged_cap,
-						    recipients_output);
+				char ***emailing_list =
+					get_emailing_list(recipients_output);
 				free(recipients_output);
+
+				char *email_list_str =
+					create_email_list(emailing_list, flags);
+				free_emailing_list(emailing_list);
+
+				char *all_patches_str = join_patch_files(
+					patch_files, patch_count);
+				char *email_command = create_email_send_command(
+					email_list_str, all_patches_str, flags);
+
+				free(email_list_str);
+				free(all_patches_str);
+
+				if (email_command != NULL) {
+					handle_success(
+						"Generated git send-email command:");
+					(void)printf("\n%s\n", email_command);
+					free(email_command);
+				}
 			}
 		}
-
-		if (merged_recipients != NULL) {
-			char ***emailing_list =
-				get_emailing_list(merged_recipients);
-			free(merged_recipients);
-
-			char *email_list_str =
-				create_email_list(emailing_list, flags);
-			free_emailing_list(emailing_list);
-
-			char *all_patches_str =
-				join_patch_files(patch_files, patch_count);
-			char *email_command = create_email_send_command(
-				email_list_str, all_patches_str, flags);
-
-			free(email_list_str);
-			free(all_patches_str);
-
-			if (email_command != NULL) {
-				handle_success(
-					"Generated git send-email command:");
-				(void)printf("\n%s\n", email_command);
-				free(email_command);
-			}
-		}
+		free((void *)real_patches);
 	}
 
 	if (flags & FLAG_VIRTUAL_TESTING) {

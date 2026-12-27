@@ -40,26 +40,28 @@ typedef struct {
 } ktul_opts;
 
 /* kernel development commands */
-char *create_email_send_command(const char *email_list, const char *file,
-				uint32_t flags);
+extern char *create_email_send_command(const char *email_list, const char *file,
+				       uint32_t flags);
 
-char *get_recipients_command(const char *config_path, const char *filepath,
-			     uint32_t flags);
-char *check_patch_command(const char *config_path, const char *filepath,
-			  uint32_t flags);
-int run_virtual_testing_command(const char *config_path, uint32_t flags);
+extern char *get_recipients_command(const char *config_path, char **patches,
+				    int count, uint32_t flags);
+
+extern char *check_patch_command(const char *config_path, const char *filepath,
+				 uint32_t flags);
+extern int run_virtual_testing_command(const char *config_path, uint32_t flags);
 
 /* Debian packaging management commands */
-int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts,
-				   char **patch_files, int patch_count);
+extern int run_deb_pkg_management_command(const char *config_path,
+					  const ktul_opts *opts,
+					  char **patch_files, int patch_count);
 
-int apply_dep3_header(const char *patch_path, const char *origin_arg,
-		      const char *bug_no);
+extern int apply_dep3_header(const char *patch_path, const char *origin_arg,
+			     const char *bug_no);
 
-int import_patch_to_quilt(const char *patch_path);
+extern int import_patch_to_quilt(const char *patch_path);
 
-int update_debian_changelog(const char *patch_path, const char *bug_no);
+extern int update_debian_changelog(const char *patch_path, const char *bug_no);
 
-int check_debian_cve(const char *cve_id);
+extern int check_debian_cve(const char *cve_id);
 
 #endif // COMMAND_H

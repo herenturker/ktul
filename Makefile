@@ -132,7 +132,7 @@ LDFLAGS_CUSTOM := \
 	-Wl,-z,defs -Wl,-z,text \
 	-Wl,--no-undefined \
 	-Wl,--build-id=sha1 \
-	-pie
+	-pie -flto=auto
 
 ifeq ($(IS_X86_64),x86_64)
 LDFLAGS_CUSTOM += -Wl,-z,ibt,-z,shstk
@@ -150,7 +150,7 @@ ASAN_OPTIONS  := strict_string_checks=1:detect_stack_use_after_return=1:check_in
 UBSAN_OPTIONS := print_stacktrace=1:halt_on_error=1
 
 # ---------- Optimization ----------
-OPT_CUSTOM := -O2 -g -fno-plt
+OPT_CUSTOM := -O2 -g -fno-plt -flto=auto
 
 # --- Coverage profile ---
 COVERAGE ?= 0

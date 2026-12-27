@@ -19,13 +19,14 @@
 #include <time.h>
 #include <unistd.h>
 #include <limits.h>
+#include <sys/stat.h>
 
 const char *command_git = "git send-email \\\n";
 
 /**
  * @brief Default virtual testing configuration.
  */
-const char *default_virtual_configuration =
+static const char *default_virtual_configuration =
 	"qemu-system-x86_64\n"
 	"-machine q35,accel=kvm\n"
 	"-cpu host\n"
@@ -42,7 +43,7 @@ const char *default_virtual_configuration =
 /**
  * @brief Virtual testing configuration flags.
  */
-const char *virtual_testing_flags =
+static const char *virtual_testing_flags =
 	"-machine q35,accel=kvm\n"
 	"-cpu host\n"
 	"-initrd initramfs.cpio.gz\n"
@@ -72,6 +73,48 @@ static const struct cmd_flag send_flags[] = {
 #define NUM_SEND_FLAGS (ARRAY_SIZE(send_flags))
 
 /**
+ * @brief Checks whether a filesystem path exists.
+ *
+ * @details Uses stat() to retrieve information about the specified path.
+ *          Returns whether the operation succeeds, regardless of whether
+ *          the path refers to a regular file, directory, or another
+ *          filesystem object.
+ *
+ * @param path Path to the filesystem object to check.
+ *
+ * @return int 1 if the path exists, 0 otherwise.
+ */
+static int path_exists(const char *path)
+{
+	struct stat st;
+	return (stat(path, &st) == 0);
+}
+
+/**
+ * @brief Checks whether a file can be opened using the specified mode.
+ *
+ * @details Attempts to open the file with fopen(). If the operation
+ *          succeeds, the file is immediately closed using CHECK_IO().
+ *
+ * @param path Path to the file to open.
+ * @param mode File access mode passed to fopen() (e.g., "r", "w", "a").
+ *
+ * @return int 1 if the file is successfully opened and closed, 0 if fopen()
+ *             fails.
+ *
+ * @note The function does not perform any read or write operations.
+ */
+static int can_open_file(const char *path, const char *mode)
+{
+	FILE *f = fopen(path, mode);
+	if (f == NULL) {
+		return 0;
+	}
+	CHECK_IO(fclose(f));
+	return 1;
+}
+
+/**
  * @brief Fallback function to update the changelog when dch is not available.
  *
  * @param summary The summary of the change to add to the changelog.
@@ -92,7 +135,7 @@ static int fallback_update_changelog(const char *summary, const char *bug_no)
 	char line[LINE_BUF_SIZE];
 	char date_buf[64];
 	time_t now = time(NULL);
-	struct tm *tm_info = localtime(&now);
+	const struct tm *tm_info = localtime(&now);
 
 	if (in == NULL || out == NULL || tm_info == NULL) {
 		if (in) {
@@ -116,9 +159,9 @@ static int fallback_update_changelog(const char *summary, const char *bug_no)
 
 	if (strstr(first_line, "UNRELEASED") != NULL) {
 		/* Append bullet under existing UNRELEASED block */
-		CHECK_IO(fputs(first_line, out));
+		int inserted = 0;
 		while (fgets(line, sizeof(line), in) != NULL) {
-			if (strncmp(line, " -- ", 4) == 0) {
+			if (!inserted && strncmp(line, " -- ", 4) == 0) {
 				if (bug_no != NULL && bug_no[0] != '\0') {
 					CHECK_IO(fprintf(
 						out, "  * %s (Closes: #%s)\n\n",
@@ -127,14 +170,11 @@ static int fallback_update_changelog(const char *summary, const char *bug_no)
 					CHECK_IO(fprintf(out, "  * %s\n\n",
 							 summary));
 				}
-				CHECK_IO(fputs(line, out));
-				break;
+				inserted = 1;
 			}
 			CHECK_IO(fputs(line, out));
 		}
-		while (fgets(line, sizeof(line), in) != NULL) {
-			CHECK_IO(fputs(line, out));
-		}
+
 	} else {
 		/* Parse "linux (6.12.121-1) trixie; urgency=medium" and bump -1 -> -2 */
 		char pkg[64] = "linux";
@@ -276,7 +316,7 @@ static void decode_mime_utf8(const char *src, char *dst, size_t dst_size)
 				p++;
 			} else if (*p == '=' && isxdigit((unsigned char)p[1]) &&
 				   isxdigit((unsigned char)p[2])) {
-				char hex[3] = { p[1], p[2], '\0' };
+				const char hex[3] = { p[1], p[2], '\0' };
 
 				dst[out++] = (char)strtol(hex, NULL, 16);
 				p += 3;
@@ -462,23 +502,105 @@ char *create_email_send_command(const char *email_list, const char *file,
 }
 
 /**
- * @brief Build a command string to execute a script with the given arguments.
+ * @brief Constructs the recipients command using the maintainer script path
+ *        specified in the configuration file and the provided patch files.
  *
- * @param config_path Path to the configuration file.
- * @param filepath Path to the file to be processed by the script.
- * @param key Key in the configuration file to find the script path.
- * @param extra_args Additional arguments to pass to the script (can be NULL).
- * @return char* The constructed command string. NULL on error.
+ * @details Validates the configuration file path and patch file paths,
+ *          verifies that all patch files can be opened for reading, and
+ *          retrieves the MAINTAINER_PATH entry from the configuration file.
+ *          Combines the maintainer script path with the patch file paths
+ *          to construct the final command string.
+ *
+ * @param config_path Path to the .ktulconfig configuration file.
+ * @param patches Array of patch file paths to be passed to the command.
+ * @param count Number of patch file paths in the patches array.
+ * @param flags Command flags (currently unused).
+ *
+ * @return char* Dynamically allocated command string on success.
+ * @return NULL If the arguments are invalid, a patch file cannot be opened,
+ *              the configuration file cannot be read, MAINTAINER_PATH is
+ *              missing, or memory allocation fails.
+ *
+ * @note The caller is responsible for freeing the returned command string.
+ * @note The flags parameter is currently ignored.
  */
-char *get_recipients_command(const char *config_path, const char *filepath,
+char *get_recipients_command(const char *config_path, char **patches, int count,
 			     uint32_t flags)
 {
-	if (!(flags & FLAG_GET_RECIPIENTS)) {
+	(void)flags;
+
+	if (config_path == NULL || config_path[0] == '\0' || patches == NULL ||
+	    count <= 0) {
+		handle_error("get_recipients_command: invalid arguments");
 		return NULL;
 	}
 
-	return build_script_command(config_path, filepath,
-				    "MAINTAINER_PATH=", NULL);
+	for (int i = 0; i < count; i++) {
+		if (patches[i] == NULL || patches[i][0] == '\0') {
+			handle_error("Invalid patch file path.");
+			return NULL;
+		}
+		FILE *f = fopen(patches[i], "r");
+		if (f == NULL) {
+			handle_error("Failed to open patch file for reading.");
+			return NULL;
+		}
+		CHECK_IO(fclose(f));
+	}
+
+	FILE *script_file = fopen(config_path, "r");
+	if (script_file == NULL) {
+		handle_error("Cannot open .ktulconfig file.");
+		return NULL;
+	}
+
+	static const char key[] = "MAINTAINER_PATH=";
+	size_t key_len = sizeof(key) - 1;
+	char line[LINE_BUF_SIZE];
+	char *script_path = NULL;
+
+	while (fgets(line, sizeof(line), script_file)) {
+		trim(line);
+		if (strncmp(line, key, key_len) == 0) {
+			free(script_path);
+			script_path = strdup(line + key_len);
+			break;
+		}
+	}
+	CHECK_IO(fclose(script_file));
+
+	if (script_path == NULL) {
+		handle_error("MAINTAINER_PATH not found in .ktulconfig.");
+		return NULL;
+	}
+
+	char *joined = join_patch_files(patches, count);
+	if (joined == NULL) {
+		free(script_path);
+		return NULL;
+	}
+
+	size_t script_len = strlen(script_path);
+	size_t joined_len = strlen(joined);
+	size_t cmd_len = script_len + 1 + joined_len + 1;
+	char *cmd = (char *)malloc(cmd_len);
+
+	if (cmd == NULL) {
+		free(script_path);
+		free(joined);
+		handle_error("Failed to allocate memory for command.");
+		return NULL;
+	}
+
+	(void)memcpy(cmd, script_path, script_len);
+	cmd[script_len] = ' ';
+	(void)memcpy(cmd + script_len + 1, joined, joined_len);
+	cmd[cmd_len - 1] = '\0';
+
+	free(script_path);
+	free(joined);
+	trim(cmd);
+	return cmd;
 }
 
 /**
@@ -708,8 +830,9 @@ cleanup:
  * @param patch_count Number of patch files in the array.
  * @return int 0 on success, -1 on error.
  */
-int run_deb_pkg_management_command(const char *config_path, ktul_opts *opts,
-				   char **patch_files, int patch_count)
+int run_deb_pkg_management_command(const char *config_path,
+				   const ktul_opts *opts, char **patch_files,
+				   int patch_count)
 {
 	(void)config_path;
 
@@ -795,7 +918,7 @@ int apply_dep3_header(const char *patch_path, const char *origin_arg,
 	char line[LINE_BUF_SIZE];
 	char date_buf[32];
 	time_t now;
-	struct tm *tm_info;
+	const struct tm *tm_info;
 
 	const char *from_hash_key = "From ";
 	const char *from_author_key = "From: ";
@@ -810,7 +933,7 @@ int apply_dep3_header(const char *patch_path, const char *origin_arg,
 	if (patch_path == NULL || patch_path[0] == '\0') {
 		handle_error(
 			"Invalid patch path provided to apply_dep3_header.");
-		return -1;
+		goto cleanup;
 	}
 
 	in_file = fopen(patch_path, "r");
@@ -958,6 +1081,7 @@ int apply_dep3_header(const char *patch_path, const char *origin_arg,
 	/* Copy original patch content below DEP-3 header */
 	if (fseek(in_file, 0L, SEEK_SET) != 0) {
 		handle_error("fseek failed");
+		goto cleanup;
 	}
 	while (fgets(line, sizeof(line), in_file) != NULL) {
 		if (fputs(line, out_file) == EOF) {
@@ -1031,13 +1155,13 @@ int import_patch_to_quilt(const char *patch_path)
 	if (patch_path == NULL || patch_path[0] == '\0') {
 		handle_error(
 			"Invalid patch path provided to import_patch_to_quilt.");
-		return -1;
+		goto cleanup;
 	}
 
-	if (access("debian/patches/series", F_OK | W_OK) != 0) {
+	if (!can_open_file("debian/patches/series", "r+")) {
 		handle_error(
-			"Cannot access debian/patches/series (run from Debian package root).");
-		return -1;
+			"Cannot open debian/patches/series (run from Debian package root).");
+		goto cleanup;
 	}
 
 	/* Extract filename safely (handle both "foo.patch" and "/path/to/foo.patch") */
@@ -1046,19 +1170,19 @@ int import_patch_to_quilt(const char *patch_path)
 
 	if (patch_name[0] == '\0') {
 		handle_error("Invalid patch filename.");
-		return -1;
+		goto cleanup;
 	}
 
 	/* Create target directories if they don't exist */
 	if (mkdir("debian/patches/bugfix", 0755) != 0 && errno != EEXIST) {
 		handle_error(
 			"Failed to create debian/patches/bugfix directory.");
-		return -1;
+		goto cleanup;
 	}
 	if (mkdir("debian/patches/bugfix/all", 0755) != 0 && errno != EEXIST) {
 		handle_error(
 			"Failed to create debian/patches/bugfix/all directory.");
-		return -1;
+		goto cleanup;
 	}
 
 	/* Build destination path: debian/patches/bugfix/all/<patch_name> */
@@ -1092,6 +1216,9 @@ int import_patch_to_quilt(const char *patch_path)
 				"Failed while writing destination patch file.");
 			goto cleanup;
 		}
+		if (bytes_read < sizeof(buf)) {
+			break;
+		}
 	}
 
 	if (ferror(src_file)) {
@@ -1121,7 +1248,7 @@ int import_patch_to_quilt(const char *patch_path)
 	series_file = NULL;
 
 	/* Check if this is a full kernel tree or a packaging-only (debian/) repo */
-	if (access("Makefile", F_OK) == 0 && access("drivers", F_OK) == 0) {
+	if (path_exists("Makefile") && path_exists("drivers")) {
 		handle_info(
 			"Full kernel tree detected; testing with 'quilt push'...");
 		if (run_quilt_push() != 0) {
@@ -1178,9 +1305,9 @@ int update_debian_changelog(const char *patch_path, const char *bug_no)
 		return -1;
 	}
 
-	if (access("debian/changelog", F_OK | W_OK) != 0) {
+	if (!can_open_file("debian/changelog", "r+")) {
 		handle_error(
-			"Cannot access debian/changelog (run from Debian package root).");
+			"Cannot open debian/changelog (run from Debian package root).");
 		return -1;
 	}
 
@@ -1239,7 +1366,7 @@ int update_debian_changelog(const char *patch_path, const char *bug_no)
 	}
 
 	handle_info("Updating debian/changelog via dch...");
-	if (access("debian/control", F_OK) != 0) {
+	if (!path_exists("debian/control")) {
 		free(changelog_msg);
 		int ret = fallback_update_changelog(summary, bug_no);
 		free(summary);
@@ -1292,7 +1419,7 @@ int check_debian_cve(const char *cve_id)
 	if (cve_id == NULL || strncmp(cve_id, "CVE-", 4) != 0) {
 		handle_error(
 			"Invalid CVE ID format (expected CVE-YYYY-NNNNN).");
-		return -1;
+		goto cleanup;
 	}
 
 	/* Construct tracker URL safely without literal string truncation */
@@ -1303,14 +1430,13 @@ int check_debian_cve(const char *cve_id)
 	url = (char *)malloc(url_len);
 	if (url == NULL) {
 		handle_error("Failed to allocate memory for tracker URL.");
-		return -1;
+		goto cleanup;
 	}
 	CHECK_SNPRINTF(url, url_len, "https://%s/tracker/%s", host, cve_id);
 
 	if (pipe(pipefd) == -1) {
 		handle_error("Failed to create pipe for curl.");
-		free(url);
-		return -1;
+		goto cleanup;
 	}
 
 	pid = fork();
@@ -1318,8 +1444,7 @@ int check_debian_cve(const char *cve_id)
 		handle_error("Failed to fork process for CVE check.");
 		close(pipefd[0]);
 		close(pipefd[1]);
-		free(url);
-		return -1;
+		goto cleanup;
 	}
 
 	if (pid == 0) {
@@ -1378,6 +1503,10 @@ int check_debian_cve(const char *cve_id)
 		}
 		(void)memcpy(html + html_len, buf, bytes_read);
 		html_len += bytes_read;
+
+		if (bytes_read < sizeof(buf)) {
+			break;
+		}
 	}
 
 	html[html_len] = '\0';
@@ -1404,7 +1533,7 @@ int check_debian_cve(const char *cve_id)
 	char *linux_pos = strstr(html, "/tracker/source-package/linux\"");
 
 	if (linux_pos != NULL) {
-		char *table_end = strstr(linux_pos, "</table>");
+		const char *table_end = strstr(linux_pos, "</table>");
 		char *cursor = linux_pos;
 		const char *releases[] = { "bookworm", "trixie", "forky",
 					   "sid" };

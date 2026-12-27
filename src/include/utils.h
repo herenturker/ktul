@@ -175,6 +175,56 @@ static inline char **split_command(const char *cmd, char **cmd_copy_out)
 }
 
 /**
+ * @brief Spawns a command as an asynchronous child process.
+ *
+ * @details Parses the command string into an argument array using
+ *          split_command(), then creates a child process using fork().
+ *          The child process executes the command using execvp().
+ *          The parent process releases the allocated argument memory
+ *          and returns the child's process ID without waiting for
+ *          its execution to complete.
+ *
+ * @param cmd Command string to parse and execute.
+ *
+ * @return pid_t Process ID of the spawned child process on success,
+ *               -1 if command parsing or process creation fails.
+ *
+ * @note If execvp() fails, the child process terminates with
+ *       EXIT_FAILURE.
+ * @note The caller is responsible for managing the child process
+ *       lifecycle, including collecting its exit status using wait()
+ *       or waitpid().
+ */
+static inline pid_t spawn_command_async(const char *cmd)
+{
+	char *cmd_copy = NULL;
+	char **args = split_command(cmd, &cmd_copy);
+
+	if (!args) {
+		handle_error("Failed to parse command arguments.");
+		return -1;
+	}
+
+	pid_t pid = fork();
+
+	if (pid < 0) {
+		free(args);
+		free(cmd_copy);
+		handle_error("fork() failed.");
+		return -1;
+	}
+
+	if (pid == 0) {
+		execvp(args[0], args);
+		_exit(EXIT_FAILURE);
+	}
+
+	free(args);
+	free(cmd_copy);
+	return pid;
+}
+
+/**
  * @brief Run a command in a child process and optionally capture its output.
  *
  * @param cmd The command to run.
@@ -284,96 +334,6 @@ static inline int run_command_with_pid(const char *cmd, char **output_out)
 	}
 
 	return -1;
-}
-
-/**
- * @brief Append unique lines from the source string to the destination string.
- *
- * @param dest Pointer to the destination string (will be reallocated if needed).
- * @param dest_len Pointer to the current length of the destination string.
- * @param dest_cap Pointer to the current capacity of the destination string.
- * @param src The source string containing lines to append.
- */
-static inline void append_unique_lines(char **dest, size_t *dest_len,
-				       size_t *dest_cap, const char *src)
-{
-	if (dest == NULL || dest_len == NULL || dest_cap == NULL ||
-	    src == NULL) {
-		return;
-	}
-
-	const char *line_start = src;
-
-	while (*line_start != '\0') {
-		const char *line_end = strchr(line_start, '\n');
-		size_t line_len = line_end ? (size_t)(line_end - line_start) :
-					     strlen(line_start);
-
-		if (line_len > 0) {
-			char *line = strndup(line_start, line_len);
-
-			if (line != NULL) {
-				int exists = 0;
-
-				if (*dest != NULL) {
-					const char *p = *dest;
-
-					while (*p != '\0') {
-						const char *nl =
-							strchr(p, '\n');
-						size_t len =
-							nl ? (size_t)(nl - p) :
-							     strlen(p);
-						if (len == line_len &&
-						    strncmp(p, line,
-							    line_len) == 0) {
-							exists = 1;
-							break;
-						}
-						if (!nl) {
-							break;
-						}
-						p = nl + 1;
-					}
-				}
-
-				if (!exists) {
-					size_t needed =
-						*dest_len + line_len + 2;
-					if (needed > *dest_cap) {
-						size_t new_cap =
-							(*dest_cap == 0) ?
-								1024 :
-								*dest_cap * 2;
-						while (new_cap < needed) {
-							new_cap *= 2;
-						}
-						char *tmp =
-							realloc(*dest, new_cap);
-						if (tmp != NULL) {
-							*dest = tmp;
-							*dest_cap = new_cap;
-						}
-					}
-					if (*dest != NULL &&
-					    *dest_len + line_len + 2 <=
-						    *dest_cap) {
-						(void)memcpy(*dest + *dest_len,
-							     line, line_len);
-						*dest_len += line_len;
-						(*dest)[(*dest_len)++] = '\n';
-						(*dest)[*dest_len] = '\0';
-					}
-				}
-				free(line);
-			}
-		}
-
-		if (!line_end) {
-			break;
-		}
-		line_start = line_end + 1;
-	}
 }
 
 /**
