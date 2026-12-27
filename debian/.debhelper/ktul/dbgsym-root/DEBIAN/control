@@ -9,4 +9,4 @@ Depends: ktul (= 0.4.0-1)
 Section: debug
 Priority: optional
 Description: debug symbols for ktul
-Build-Ids: 2bff88b3a63371535188a2052d7e9774ec6a5c97
+Build-Ids: 92e702051137faefff412a23b14a39f86c6064e3

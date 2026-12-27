@@ -4,7 +4,7 @@ Priority: optional
 Maintainer: Habil Eren Türker <habilerenturker@hotmail.com>
 Build-Depends: debhelper-compat (= 13)
 Standards-Version: 4.7.0
-Homepage: https://github.com/herenturker/ktul
+Homepage: https://debian.org/herenturker/ktul
 Rules-Requires-Root: no
 
 Package: ktul

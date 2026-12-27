@@ -6,7 +6,7 @@ Installed-Size: 68
 Depends: libc6 (>= 2.38), git
 Section: devel
 Priority: optional
-Homepage: https://github.com/herenturker/ktul
+Homepage: https://debian.org/herenturker/ktul
 Description: fast CLI tool to automate Linux kernel patch validation and submission
  ktul is a lightweight, zero-dependency C utility that automates running
  checkpatch.pl with strict rules, discovering maintainers and mailing lists

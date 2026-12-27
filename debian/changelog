@@ -1,5 +1,11 @@
 ktul (0.4.0-1) unstable; urgency=medium
 
+  * New upstream release
+
+ -- Habil Eren Türker <herenturker@hotmail.com>  Sun, 27 Dec 2026 14:20:47 +0300
+
+ktul (0.4.0-1) unstable; urgency=medium
+
   * New upstream release.
   * New upstream release (Landlock LSM sandboxing, parallel checkpatch)
 
